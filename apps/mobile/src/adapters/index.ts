@@ -23,3 +23,18 @@ export {
   InMemoryMotivationLedger,
   type InMemoryMotivationLedgerOptions,
 } from "./in-memory-motivation-ledger";
+export {
+  StorageSyncStore,
+  type CorruptReason,
+  type CorruptRecord,
+  type StorageSyncStoreOptions,
+} from "./sync-store/storage-sync-store";
+export { SqliteSyncStorage } from "./sync-store/sqlite-sync-storage";
+export {
+  SchemaCorruptError,
+  SchemaTooNewError,
+} from "./sync-store/sqlite-migrations";
+export type {
+  SyncCacheKey,
+  SyncCacheSchema,
+} from "./sync-store/persisted-shapes";
