@@ -65,12 +65,17 @@ export function emptyEstimate(
 /**
  * Apply attempts to a map of estimates keyed by skill id.
  * Each attempt updates every skill listed on the attempt's drill via `skillIdsByDrill`.
+ * Prefer per-drill `opponentEloByDrill` (usually the drill's `targetElo`).
  */
 export function applyAttemptsToEstimates(
   estimates: readonly SkillEstimate[],
   attempts: readonly Attempt[],
   skillIdsByDrill: ReadonlyMap<string, readonly SkillId[]>,
-  options: { opponentElo?: number; k?: number } = {},
+  options: {
+    opponentEloByDrill?: ReadonlyMap<string, number>;
+    opponentElo?: number;
+    k?: number;
+  } = {},
 ): SkillEstimate[] {
   const byId = new Map<string, SkillEstimate>(
     estimates.map((e) => [e.skillId, e]),
@@ -80,10 +85,14 @@ export function applyAttemptsToEstimates(
     const skillIds = skillIdsByDrill.get(attempt.drillId) ?? [];
     for (const skillId of skillIds) {
       const current = byId.get(skillId) ?? emptyEstimate(skillId, attempt.at);
+      const opponentElo =
+        options.opponentEloByDrill?.get(attempt.drillId) ??
+        options.opponentElo ??
+        current.elo;
       byId.set(
         skillId,
         updateElo(current, attempt.result, {
-          opponentElo: options.opponentElo,
+          opponentElo,
           at: attempt.at,
           k: options.k,
         }),

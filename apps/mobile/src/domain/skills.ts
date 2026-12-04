@@ -81,6 +81,7 @@ export function averageElo(
 /**
  * Pick weak skills for the active mode (lowest elo, then fewest samples).
  * Seeds missing skills at DEFAULT_ELO so new learners still get a focus set.
+ * For song_linked / mixed defaults, keeps a sight-reading spine (≥60% of slots).
  */
 export function selectSkillFocus(
   snapshot: LearnerSnapshot,
@@ -95,11 +96,63 @@ export function selectSkillFocus(
     if (prefix) {
       return String(id).startsWith(prefix);
     }
-    // song_linked / mixed: prefer sight skills for the default plan spine
     return isSightSkill(id) || isTheorySkill(id);
   });
 
-  const ranked = pool
+  const ranked = rankWeakest(snapshot, pool);
+
+  if (prefix !== null || limit <= 0) {
+    return ranked.slice(0, limit).map((e) => e.skillId);
+  }
+
+  // song_linked / mixed: sight skills form the plan spine.
+  // Shrink the focus set when the sight pool is too thin to hit ≥60%.
+  const sightRanked = rankWeakest(
+    snapshot,
+    pool.filter((id) => isSightSkill(id)),
+  );
+  let effectiveLimit = limit;
+  while (
+    effectiveLimit > 0 &&
+    Math.ceil(effectiveLimit * MIN_SIGHT_READING_RATIO) > sightRanked.length
+  ) {
+    effectiveLimit -= 1;
+  }
+  if (effectiveLimit === 0) {
+    return ranked.slice(0, limit).map((e) => e.skillId);
+  }
+
+  const minSight = Math.ceil(effectiveLimit * MIN_SIGHT_READING_RATIO);
+  const selected: SkillId[] = [];
+  const selectedIds = new Set<string>();
+
+  for (const estimate of sightRanked) {
+    if (selected.length >= minSight) {
+      break;
+    }
+    selected.push(estimate.skillId);
+    selectedIds.add(String(estimate.skillId));
+  }
+
+  for (const estimate of ranked) {
+    if (selected.length >= effectiveLimit) {
+      break;
+    }
+    if (selectedIds.has(String(estimate.skillId))) {
+      continue;
+    }
+    selected.push(estimate.skillId);
+    selectedIds.add(String(estimate.skillId));
+  }
+
+  return selected;
+}
+
+function rankWeakest(
+  snapshot: LearnerSnapshot,
+  skillIds: readonly SkillId[],
+): SkillEstimate[] {
+  return skillIds
     .map((skillId) => estimateFor(snapshot, skillId))
     .sort((a, b) => {
       if (a.elo !== b.elo) {
@@ -107,6 +160,4 @@ export function selectSkillFocus(
       }
       return a.samples - b.samples;
     });
-
-  return ranked.slice(0, limit).map((e) => e.skillId);
 }

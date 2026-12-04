@@ -1,21 +1,23 @@
 import {
-  DEFAULT_ELO,
   asSessionId,
   asSkillId,
   averageElo,
+  cloneAttempt,
+  cloneDrillSpec,
+  clonePracticeEvent,
+  cloneSession,
+  deepFreeze,
   nowISO,
+  scoreAnswer,
   selectSkillFocus,
   type Attempt,
-  type DrillSpec,
   type Instrument,
   type PracticeEvent,
   type PracticeMode,
   type PracticeSession,
   type SkillId,
 } from "../domain";
-import type { InMemoryContentCatalog } from "../adapters/in-memory-content-catalog";
-import type { InMemoryLearnerProfile } from "../adapters/in-memory-learner-profile";
-import type { ContentCatalog, PracticeEngine } from "../ports";
+import type { ContentCatalog, LearnerProfile, PracticeEngine } from "../ports";
 
 export type PracticeEngineOptions = {
   /** Default drill count when `minutes` is omitted. */
@@ -32,15 +34,9 @@ export type PracticeEngineOptions = {
   knownSkills?: readonly SkillId[];
 };
 
-type LearnerWithDrills = InMemoryLearnerProfile;
-type CatalogWithPlan = ContentCatalog &
-  Pick<InMemoryContentCatalog, "pickDrillsDetailed" | "listDrills">;
-
 /**
- * In-memory PracticeEngine — sole owner of the active session.
- * Supports sight_reading and theory modes with adaptive difficulty banding.
- * song_linked is accepted (stores songTargetId) but uses sight_reading focus until
- * SongTargetStore lands.
+ * PracticeEngine — sole owner of the active session.
+ * Depends only on ContentCatalog + LearnerProfile ports.
  */
 export class InMemoryPracticeEngine implements PracticeEngine {
   private session: PracticeSession | null = null;
@@ -53,8 +49,8 @@ export class InMemoryPracticeEngine implements PracticeEngine {
   private readonly knownSkills?: readonly SkillId[];
 
   constructor(
-    private readonly learner: LearnerWithDrills,
-    private readonly catalog: CatalogWithPlan,
+    private readonly learner: LearnerProfile,
+    private readonly catalog: ContentCatalog,
     options: PracticeEngineOptions = {},
   ) {
     this.defaultDrillCount = options.defaultDrillCount ?? 8;
@@ -66,12 +62,12 @@ export class InMemoryPracticeEngine implements PracticeEngine {
   }
 
   current(): PracticeSession | null {
-    return this.session ? cloneSession(this.session) : null;
+    return this.session ? deepFreeze(cloneSession(this.session)) : null;
   }
 
   /** Events emitted this process lifetime (test / future SyncStore outbox). */
   drainedEvents(): readonly PracticeEvent[] {
-    return [...this.events];
+    return this.events.map((e) => deepFreeze(clonePracticeEvent(e)));
   }
 
   async startSession(input: {
@@ -86,18 +82,22 @@ export class InMemoryPracticeEngine implements PracticeEngine {
       );
     }
 
-    this.learner.setInstrument(input.instrument);
-    const snapshot = this.learner.get();
+    validateStartInput(input);
 
+    // Plan against current learner state before mutating instrument.
+    const snapshot = this.learner.get();
     const focusMode: PracticeMode =
-      input.mode === "song_linked" ? "sight_reading" : input.mode;
+      input.mode === "song_linked" ? "song_linked" : input.mode;
+    const known =
+      this.knownSkills ??
+      skillsFromCatalog(this.catalog, input.instrument);
     const skillFocus = selectSkillFocus(
       snapshot,
       focusMode,
       4,
-      this.knownSkills ?? skillsFromCatalog(this.catalog),
+      known,
     );
-    const difficultyBand = averageElo(snapshot, skillFocus) || DEFAULT_ELO;
+    const difficultyBand = averageElo(snapshot, skillFocus);
     const count = planDrillCount(
       input.minutes,
       this.defaultDrillCount,
@@ -108,11 +108,13 @@ export class InMemoryPracticeEngine implements PracticeEngine {
     const plan =
       input.mode === "theory"
         ? "theory"
-        : input.mode === "sight_reading" || input.mode === "song_linked"
+        : input.mode === "sight_reading"
           ? "sight_reading"
-          : "mixed";
+          : input.mode === "song_linked"
+            ? "mixed"
+            : "mixed";
 
-    const planned = this.catalog.pickDrillsDetailed({
+    const planned = this.catalog.pickDrills({
       instrument: input.instrument,
       skillFocus,
       count,
@@ -126,6 +128,8 @@ export class InMemoryPracticeEngine implements PracticeEngine {
       );
     }
 
+    // Mutate learner only after planning succeeds.
+    this.learner.setInstrument(input.instrument);
     this.learner.registerDrills(planned);
 
     const startedAt = nowISO(this.now());
@@ -138,7 +142,7 @@ export class InMemoryPracticeEngine implements PracticeEngine {
       startedAt,
       instrument: input.instrument,
       songTargetId: input.songTargetId,
-      planned,
+      planned: planned.map(cloneDrillSpec),
       index: 0,
       attempts: [],
     };
@@ -150,7 +154,7 @@ export class InMemoryPracticeEngine implements PracticeEngine {
       songTargetId: input.songTargetId,
     });
 
-    return cloneSession(this.session);
+    return deepFreeze(cloneSession(this.session));
   }
 
   async submitAttempt(
@@ -170,28 +174,31 @@ export class InMemoryPracticeEngine implements PracticeEngine {
       );
     }
 
-    const attempt: Attempt = {
-      ...result,
+    const graded = gradeAttempt(currentDrill.expected, result);
+
+    // Own a deep copy in the session; never share it with emitters/callers.
+    const ownedAttempt = cloneAttempt({
+      drillId: result.drillId,
+      result: graded,
+      latencyMs: result.latencyMs,
+      raw: result.raw,
       at: nowISO(this.now()),
-    };
+    });
 
     this.session = {
       ...this.session,
-      attempts: [...this.session.attempts, attempt],
-      index: Math.min(
-        this.session.index + 1,
-        this.session.planned.length,
-      ),
+      attempts: [...this.session.attempts, ownedAttempt],
+      index: Math.min(this.session.index + 1, this.session.planned.length),
     };
 
-    this.learner.applyAttempts([attempt]);
+    this.learner.applyAttempts([cloneAttempt(ownedAttempt)]);
     this.emit({
       type: "attempt_recorded",
       sessionId: this.session.sessionId,
-      attempt,
+      attempt: ownedAttempt,
     });
 
-    return cloneSession(this.session);
+    return deepFreeze(cloneSession(this.session));
   }
 
   async endSession(): Promise<PracticeSession> {
@@ -205,27 +212,71 @@ export class InMemoryPracticeEngine implements PracticeEngine {
     const elapsedMs = Number.isFinite(startedMs)
       ? Math.max(0, endedMs - startedMs)
       : 0;
-    // At least 1 minute once any attempt exists; otherwise ceil elapsed wall time.
-    const minutes = Math.max(
-      this.session.attempts.length > 0 ? 1 : 0,
-      Math.ceil(elapsedMs / 60_000),
-    ) || 1;
 
-    const completed = cloneSession(this.session);
-    this.emit({
+    // Empty sessions (no attempts) never credit minutes toward the daily goal.
+    const minutes =
+      this.session.attempts.length === 0
+        ? 0
+        : Math.max(1, Math.ceil(elapsedMs / 60_000));
+
+    const completed = deepFreeze(cloneSession(this.session));
+    const event: PracticeEvent = {
       type: "session_completed",
       sessionId: this.session.sessionId,
       at: endedAt,
       minutes,
-    });
+    };
+
+    // Clear ownership before external callbacks so a throwing ledger cannot
+    // leave the session active or allow a duplicate completion on retry.
     this.session = null;
+    this.emit(event);
     return completed;
   }
 
   private emit(event: PracticeEvent): void {
-    this.events.push(event);
-    this.onEvent?.(event);
+    const owned = deepFreeze(clonePracticeEvent(event));
+    this.events.push(owned);
+    // Hand subscribers a separate deep clone so they cannot mutate the log
+    // or the live session through shared nested objects.
+    this.onEvent?.(deepFreeze(clonePracticeEvent(owned)));
   }
+}
+
+function validateStartInput(input: {
+  mode: PracticeMode;
+  songTargetId?: string;
+  minutes?: number;
+}): void {
+  if (input.mode === "song_linked") {
+    if (
+      typeof input.songTargetId !== "string" ||
+      input.songTargetId.length === 0
+    ) {
+      throw new Error(
+        'song_linked sessions require a non-empty songTargetId',
+      );
+    }
+  }
+  if (input.minutes !== undefined) {
+    if (!Number.isFinite(input.minutes) || input.minutes <= 0) {
+      throw new Error("minutes must be a finite number greater than 0");
+    }
+  }
+}
+
+function gradeAttempt(
+  expected: Parameters<typeof scoreAnswer>[0],
+  input: Omit<Attempt, "at">,
+): Attempt["result"] {
+  if (!input.raw) {
+    return input.result;
+  }
+  const scored = scoreAnswer(expected, input.raw);
+  if (scored == null) {
+    return input.result;
+  }
+  return scored;
 }
 
 function planDrillCount(
@@ -243,33 +294,18 @@ function planDrillCount(
   );
 }
 
-function skillsFromCatalog(catalog: CatalogWithPlan): SkillId[] {
+function skillsFromCatalog(
+  catalog: ContentCatalog,
+  instrument: Instrument,
+): SkillId[] {
   const ids = new Set<string>();
   for (const drill of catalog.listDrills()) {
+    if (drill.instrument !== instrument) {
+      continue;
+    }
     for (const skillId of drill.skillIds) {
       ids.add(String(skillId));
     }
   }
   return [...ids].map(asSkillId);
-}
-
-function cloneSession(session: PracticeSession): PracticeSession {
-  return {
-    ...session,
-    planned: session.planned.map(cloneDrillSpec),
-    attempts: session.attempts.map((a) => ({ ...a })),
-  };
-}
-
-function cloneDrillSpec(drill: DrillSpec): DrillSpec {
-  return {
-    ...drill,
-    skillIds: [...drill.skillIds],
-    notation: {
-      ...drill.notation,
-      timeSignature: { ...drill.notation.timeSignature },
-      events: drill.notation.events.map((e) => ({ ...e })),
-    },
-    expected: { ...drill.expected },
-  };
 }

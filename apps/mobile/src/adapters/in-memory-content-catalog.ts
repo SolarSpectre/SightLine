@@ -1,55 +1,52 @@
 import {
   MIN_SIGHT_READING_RATIO,
+  cloneDrillSpec,
   type DrillSpec,
   type Instrument,
   type SkillId,
 } from "../domain";
-import type { ContentCatalog, Lesson } from "../ports";
-
-export type ContentPackDrill = DrillSpec & {
-  /** Target difficulty used for adaptive banding (elo scale). */
-  targetElo: number;
-  kind: "sight_reading" | "theory";
-};
+import type { ContentCatalog, Lesson, PickDrillsQuery } from "../ports";
 
 export type ContentPack = {
   contentVersion: string;
   lessons: Lesson[];
-  drills: ContentPackDrill[];
-};
-
-export type PickDrillsQuery = {
-  instrument: Instrument;
-  skillFocus: SkillId[];
-  count: number;
-  difficultyBand: number;
-  /**
-   * When "mixed" (default), enforce ≥60% sight-reading.
-   * When "sight_reading" / "theory", restrict to that kind.
-   */
-  plan?: "mixed" | "sight_reading" | "theory";
+  drills: DrillSpec[];
 };
 
 /**
+ * Overlap bonus per matching focus skill.
+ * Soft band + steep outside penalty let miss streaks ease the plan:
+ * inside ±SOFT_BAND_ELO, skill overlap still matters; beyond that, distance wins.
+ */
+export const OVERLAP_SCORE_WEIGHT = 80;
+/** Elo distance that is "near enough" before the steep penalty kicks in. */
+export const SOFT_BAND_ELO = 120;
+/** Multiplier applied to elo distance beyond {@link SOFT_BAND_ELO}. */
+export const HARD_DISTANCE_FACTOR = 2.5;
+
+/**
  * In-memory ContentCatalog backed by a static JSON content pack.
+ * Every returned drill / lesson is a deep clone.
  */
 export class InMemoryContentCatalog implements ContentCatalog {
   private readonly lessonsById: Map<string, Lesson>;
-  private readonly drills: ContentPackDrill[];
+  private readonly drills: DrillSpec[];
   readonly contentVersion: string;
 
   constructor(pack: ContentPack) {
     this.contentVersion = pack.contentVersion;
-    this.lessonsById = new Map(pack.lessons.map((l) => [l.id, l]));
-    this.drills = pack.drills.map((d) => ({
-      ...d,
-      skillIds: [...d.skillIds],
-      notation: {
-        ...d.notation,
-        events: d.notation.events.map((e) => ({ ...e })),
-      },
-      expected: { ...d.expected },
-    }));
+    this.lessonsById = new Map(
+      pack.lessons.map((l) => [
+        l.id,
+        {
+          id: l.id,
+          title: l.title,
+          skillIds: [...l.skillIds],
+          drillIds: [...l.drillIds],
+        },
+      ]),
+    );
+    this.drills = pack.drills.map(cloneDrillSpec);
   }
 
   getLesson(id: string): Lesson {
@@ -58,35 +55,23 @@ export class InMemoryContentCatalog implements ContentCatalog {
       throw new Error(`Unknown lesson: ${id}`);
     }
     return {
-      ...lesson,
+      id: lesson.id,
+      title: lesson.title,
       skillIds: [...lesson.skillIds],
       drillIds: [...lesson.drillIds],
     };
   }
 
-  getDrill(id: string): ContentPackDrill | undefined {
+  getDrill(id: string): DrillSpec | undefined {
     const found = this.drills.find((d) => d.drillId === id);
-    return found ? cloneDrill(found) : undefined;
+    return found ? cloneDrillSpec(found) : undefined;
   }
 
-  listDrills(): ContentPackDrill[] {
-    return this.drills.map(cloneDrill);
+  listDrills(): DrillSpec[] {
+    return this.drills.map(cloneDrillSpec);
   }
 
-  pickDrills(query: {
-    instrument: Instrument;
-    skillFocus: SkillId[];
-    count: number;
-    difficultyBand: number;
-  }): DrillSpec[] {
-    return this.pickDrillsDetailed(query);
-  }
-
-  /**
-   * Adaptive picker with explicit plan mode.
-   * Default mixed plans keep ≥ {@link MIN_SIGHT_READING_RATIO} sight-reading drills.
-   */
-  pickDrillsDetailed(query: PickDrillsQuery): DrillSpec[] {
+  pickDrills(query: PickDrillsQuery): DrillSpec[] {
     const count = Math.max(0, Math.floor(query.count));
     if (count === 0) {
       return [];
@@ -111,10 +96,10 @@ export class InMemoryContentCatalog implements ContentCatalog {
     );
 
     if (plan !== "mixed") {
-      return ranked.slice(0, count).map(cloneDrill);
+      return ranked.slice(0, count).map(cloneDrillSpec);
     }
 
-    return pickMixedPlan(ranked, count).map(cloneDrill);
+    return pickMixedPlan(ranked, count).map(cloneDrillSpec);
   }
 }
 
@@ -135,32 +120,46 @@ function inferPlan(
   return "mixed";
 }
 
-function scoreDrill(
-  drill: ContentPackDrill,
-  query: PickDrillsQuery,
-): number {
+export function scoreDrill(drill: DrillSpec, query: PickDrillsQuery): number {
   const focusSet = new Set(query.skillFocus.map(String));
-  const overlap = drill.skillIds.filter((id) => focusSet.has(String(id))).length;
+  const overlap = drill.skillIds.filter((id) =>
+    focusSet.has(String(id)),
+  ).length;
   const eloDistance = Math.abs(drill.targetElo - query.difficultyBand);
-  // Prefer skill overlap, then proximity to difficulty band.
-  return overlap * 1000 - eloDistance;
+  const distancePenalty =
+    eloDistance <= SOFT_BAND_ELO
+      ? eloDistance
+      : SOFT_BAND_ELO + (eloDistance - SOFT_BAND_ELO) * HARD_DISTANCE_FACTOR;
+  return overlap * OVERLAP_SCORE_WEIGHT - distancePenalty;
 }
 
 /**
  * Greedy fill that prefers high-scoring drills while keeping
  * sight-reading share ≥ MIN_SIGHT_READING_RATIO in the final plan.
+ * When the sight pool is too thin for `count`, shrink the plan so the
+ * ratio still holds (e.g. 2 sight + 4 theory at count 6 → 2 sight + 1 theory).
  */
-function pickMixedPlan(
-  ranked: ContentPackDrill[],
-  count: number,
-): ContentPackDrill[] {
-  const minSight = Math.ceil(count * MIN_SIGHT_READING_RATIO);
-  const selected: ContentPackDrill[] = [];
+function pickMixedPlan(ranked: DrillSpec[], count: number): DrillSpec[] {
+  const sight = ranked.filter((d) => d.kind === "sight_reading");
+  if (sight.length === 0 || count <= 0) {
+    return [];
+  }
+
+  let effectiveCount = count;
+  while (
+    effectiveCount > 0 &&
+    Math.ceil(effectiveCount * MIN_SIGHT_READING_RATIO) > sight.length
+  ) {
+    effectiveCount -= 1;
+  }
+  if (effectiveCount === 0) {
+    return [];
+  }
+
+  const minSight = Math.ceil(effectiveCount * MIN_SIGHT_READING_RATIO);
+  const selected: DrillSpec[] = [];
   const selectedIds = new Set<string>();
 
-  const sight = ranked.filter((d) => d.kind === "sight_reading");
-
-  // Reserve sight slots first from best-scoring sight drills.
   for (const drill of sight) {
     if (selected.length >= minSight) {
       break;
@@ -169,9 +168,8 @@ function pickMixedPlan(
     selectedIds.add(drill.drillId);
   }
 
-  // Fill remaining from overall ranking (sight or theory), skipping duplicates.
   for (const drill of ranked) {
-    if (selected.length >= count) {
+    if (selected.length >= effectiveCount) {
       break;
     }
     if (selectedIds.has(drill.drillId)) {
@@ -181,48 +179,26 @@ function pickMixedPlan(
     selectedIds.add(drill.drillId);
   }
 
-  // If we somehow undershot sight ratio (tiny packs), top up / replace with sight.
-  let sightCount = selected.filter((d) => d.kind === "sight_reading").length;
-  if (sightCount < minSight) {
-    for (const drill of sight) {
-      if (sightCount >= minSight) {
-        break;
-      }
-      if (selectedIds.has(drill.drillId)) {
-        continue;
-      }
-      if (selected.length >= count) {
-        const replaceAt = [...selected]
-          .map((d, i) => ({ d, i }))
-          .reverse()
-          .find((x) => x.d.kind === "theory");
-        if (!replaceAt) {
-          break;
-        }
-        selectedIds.delete(replaceAt.d.drillId);
-        selected[replaceAt.i] = drill;
-        selectedIds.add(drill.drillId);
-        sightCount += 1;
-      } else {
-        selected.push(drill);
-        selectedIds.add(drill.drillId);
-        sightCount += 1;
-      }
+  // Drop trailing theory if we somehow undershot the floor.
+  while (
+    selected.length > 0 &&
+    selected.filter((d) => d.kind === "sight_reading").length /
+      selected.length <
+      MIN_SIGHT_READING_RATIO
+  ) {
+    const dropAt = [...selected]
+      .map((d, i) => ({ d, i }))
+      .reverse()
+      .find((x) => x.d.kind === "theory");
+    if (!dropAt) {
+      break;
     }
+    selected.splice(dropAt.i, 1);
   }
 
-  return selected.slice(0, count);
+  return selected;
 }
 
-function cloneDrill(drill: ContentPackDrill): ContentPackDrill {
-  return {
-    ...drill,
-    skillIds: [...drill.skillIds],
-    notation: {
-      ...drill.notation,
-      timeSignature: { ...drill.notation.timeSignature },
-      events: drill.notation.events.map((e) => ({ ...e })),
-    },
-    expected: { ...drill.expected },
-  };
-}
+// Re-export for older import sites that used ContentPackDrill.
+export type ContentPackDrill = DrillSpec;
+export type { Instrument };

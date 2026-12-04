@@ -64,6 +64,32 @@ describe("selectSkillFocus", () => {
     expect(focus.length).toBeGreaterThan(0);
     expect(focus.every((id) => String(id).startsWith("theory."))).toBe(true);
   });
+
+  it("keeps a sight spine for song_linked even when theory skills are weaker", () => {
+    const sightA = asSkillId("sight.pitch.treble.steps");
+    const sightB = asSkillId("sight.pitch.treble.skips");
+    const theoryA = asSkillId("theory.intervals.m3");
+    const theoryB = asSkillId("theory.intervals.M3");
+    const theoryC = asSkillId("theory.intervals.P5");
+    const theoryD = asSkillId("theory.intervals.P4");
+    const focus = selectSkillFocus(
+      snapshot([
+        { ...emptyEstimate(theoryA), elo: 700, samples: 8 },
+        { ...emptyEstimate(theoryB), elo: 710, samples: 8 },
+        { ...emptyEstimate(theoryC), elo: 720, samples: 8 },
+        { ...emptyEstimate(theoryD), elo: 730, samples: 8 },
+        { ...emptyEstimate(sightA), elo: 1200, samples: 8 },
+        { ...emptyEstimate(sightB), elo: 1210, samples: 8 },
+      ]),
+      "song_linked",
+      4,
+      [sightA, sightB, theoryA, theoryB, theoryC, theoryD],
+    );
+    const sightShare =
+      focus.filter((id) => String(id).startsWith("sight.")).length /
+      focus.length;
+    expect(sightShare).toBeGreaterThanOrEqual(MIN_SIGHT_READING_RATIO);
+  });
 });
 
 describe("averageElo", () => {
