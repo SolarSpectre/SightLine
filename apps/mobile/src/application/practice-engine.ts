@@ -10,6 +10,7 @@ import {
   nowISO,
   scoreAnswer,
   selectSkillFocus,
+  songProgressDelta,
   type Attempt,
   type Instrument,
   type PracticeEvent,
@@ -231,12 +232,21 @@ export class InMemoryPracticeEngine implements PracticeEngine {
       at: endedAt,
       minutes,
     };
+    const { songTargetId, attempts } = this.session;
 
     // Clear before external callbacks so a throwing onEvent cannot leave the
     // session active or allow a duplicate completion on retry. Callers that
     // enqueue before mutating ledgers keep memory and disk aligned on failure.
     this.session = null;
     this.emit(event);
+    if (songTargetId && attempts.length > 0) {
+      this.emit({
+        type: "song_progressed",
+        songTargetId,
+        delta: songProgressDelta(attempts),
+        at: endedAt,
+      });
+    }
     return completed;
   }
 

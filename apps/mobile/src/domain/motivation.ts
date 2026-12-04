@@ -1,8 +1,29 @@
 import {
   DEFAULT_DAILY_GOAL_MINUTES,
+  type Attempt,
   type MotivationState,
   type PracticeEvent,
 } from "./types";
+
+/** Share of a song one all-hit session earns, so four clean sessions finish it. */
+export const SONG_PROGRESS_PER_SESSION = 0.25;
+
+const RESULT_CREDIT: Record<Attempt["result"], number> = {
+  hit: 1,
+  partial: 0.5,
+  miss: 0,
+};
+
+/** Song progress a finished song_linked session earns: accuracy times the per-session share. */
+export function songProgressDelta(
+  attempts: readonly Pick<Attempt, "result">[],
+): number {
+  if (attempts.length === 0) {
+    return 0;
+  }
+  const credit = attempts.reduce((sum, a) => sum + RESULT_CREDIT[a.result], 0);
+  return SONG_PROGRESS_PER_SESSION * (credit / attempts.length);
+}
 
 /** Clamp song completion ratio into [0, 1]. */
 export function clampRatio(value: number): number {

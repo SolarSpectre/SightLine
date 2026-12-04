@@ -443,6 +443,55 @@ describe("InMemoryPracticeEngine", () => {
     expect(sightShare).toBeGreaterThanOrEqual(0.6);
   });
 
+  async function playSongSession(
+    results: ("hit" | "miss" | "partial")[],
+    songTargetId: string | null = "track-1",
+  ) {
+    const { engine, events, advance } = createEngine("voice");
+    const session = await engine.startSession({
+      instrument: "voice",
+      mode: songTargetId ? "song_linked" : "sight_reading",
+      songTargetId: songTargetId ?? undefined,
+      minutes: results.length || 1,
+    });
+    for (const result of results) {
+      const current = engine.current()!;
+      await engine.submitAttempt({
+        drillId: current.planned[current.index]!.drillId,
+        result,
+      });
+    }
+    advance(60_000);
+    await engine.endSession();
+    expect(session.planned.length).toBeGreaterThanOrEqual(results.length);
+    return events;
+  }
+
+  it("moves a linked song a quarter of the way after an all-hit session", async () => {
+    const events = await playSongSession(["hit", "hit", "hit"]);
+
+    const progressed = events.filter((e) => e.type === "song_progressed");
+    expect(progressed).toEqual([
+      expect.objectContaining({ songTargetId: "track-1", delta: 0.25 }),
+    ]);
+    expect(events.at(-1)?.type).toBe("song_progressed");
+  });
+
+  it("scales song progress by accuracy, with partials counting half", async () => {
+    const events = await playSongSession(["hit", "partial", "miss", "miss"]);
+
+    const progressed = events.find((e) => e.type === "song_progressed");
+    expect(progressed).toMatchObject({ delta: 0.25 * (1.5 / 4) });
+  });
+
+  it("emits no song progress without a linked song or without attempts", async () => {
+    const unlinked = await playSongSession(["hit"], null);
+    const empty = await playSongSession([]);
+
+    expect(unlinked.some((e) => e.type === "song_progressed")).toBe(false);
+    expect(empty.some((e) => e.type === "song_progressed")).toBe(false);
+  });
+
   it("deep-clones and freezes session snapshots so callers cannot corrupt the catalog", async () => {
     const { engine, catalog } = createEngine();
     const session = await engine.startSession({
