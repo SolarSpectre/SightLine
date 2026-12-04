@@ -15,15 +15,18 @@ import type {
   StaffLine,
 } from "./types";
 
-export const CLEF_RESERVE_PX = 44;
+/** Space for the clef glyph alone (ink of 𝄞 at ~48px reaches past x=55). */
+export const CLEF_RESERVE_PX = 56;
 export const KEY_SIG_SPACING = 10;
 export const TIME_SIG_WIDTH = 22;
+/** Minimum gap from clefX to first notehead center so glyphs do not collide. */
+export const MIN_CLEF_TO_NOTE_GAP = 48;
 
 const DEFAULTS = {
   width: 360,
   height: 160,
   paddingX: 16,
-  staffTop: 40,
+  staffTop: 48,
   lineSpacing: 12,
   pxPerBeat: 48,
 } as const;
@@ -126,9 +129,28 @@ export function layoutStaff(
   const maxNoteX = notes.reduce((m, n) => Math.max(m, n.x + 28), noteStartX);
   const computedWidth = Math.max(width, maxNoteX + paddingX);
 
+  // Grow height so extreme ledger notes stay inside the viewBox.
+  let minY = staffTop;
+  let maxY = staffTop + 4 * lineSpacing;
+  for (const note of notes) {
+    minY = Math.min(minY, note.y - 12, note.stemEndY ?? note.y);
+    maxY = Math.max(maxY, note.y + 12, note.stemEndY ?? note.y);
+    for (const step of note.ledgerSteps) {
+      const ly = staffStepToY(step, staffTop, lineSpacing);
+      minY = Math.min(minY, ly - 4);
+      maxY = Math.max(maxY, ly + 4);
+    }
+  }
+  const topPad = Math.max(16, staffTop - minY + 8);
+  const bottomPad = Math.max(16, maxY - (staffTop + 4 * lineSpacing) + 8);
+  const computedHeight = Math.max(
+    height,
+    topPad + 4 * lineSpacing + bottomPad,
+  );
+
   return {
     width: computedWidth,
-    height,
+    height: computedHeight,
     staffTop,
     lineSpacing,
     clefReserve,

@@ -1,13 +1,15 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { createAppServices } from "../application";
-import type { Instrument, PracticeSession } from "../domain";
+import type { Instrument, PracticeMode, PracticeSession } from "../domain";
 import { initialPhase, type AppPhase } from "./phase";
 import { HomeScreen } from "./screens/HomeScreen";
 import { OnboardingScreen } from "./screens/OnboardingScreen";
 import { PracticeScreen } from "./screens/PracticeScreen";
 import { SummaryScreen } from "./screens/SummaryScreen";
+import { homeSettleDeadline, isHomeSettling } from "./home-settle";
+import { sessionMinutesCredited } from "./session-minutes";
 import { colors } from "./theme";
 
 const FEEDBACK_MS = 900;
@@ -16,49 +18,71 @@ export default function App() {
   const services = useMemo(() => createAppServices(), []);
   const [phase, setPhase] = useState<AppPhase>(initialPhase);
   const [busy, setBusy] = useState(false);
+  /** Sync lock — React state alone cannot stop same-frame double taps. */
+  const inFlight = useRef(false);
+  /** Blocks Start after Summary→Home so the same tap region cannot restart. */
+  const homeSettleUntil = useRef(0);
 
   const daily = services.ledger.today();
   const streak = services.ledger.streak();
 
-  async function startSession(instrument: Instrument) {
+  function beginWork(): boolean {
+    if (inFlight.current) {
+      return false;
+    }
+    inFlight.current = true;
     setBusy(true);
+    return true;
+  }
+
+  function endWork(): void {
+    inFlight.current = false;
+    setBusy(false);
+  }
+
+  async function startSession(instrument: Instrument, mode: PracticeMode) {
+    if (isHomeSettling(homeSettleUntil.current) || !beginWork()) {
+      return;
+    }
     try {
       const session = await services.engine.startSession({
         instrument,
-        mode: "sight_reading",
+        mode,
         minutes: 3,
       });
       setPhase({ kind: "practice", instrument, session });
+    } catch {
+      // Ignore double-start / empty catalog races.
     } finally {
-      setBusy(false);
+      endWork();
     }
   }
 
   async function exitPractice(instrument: Instrument) {
-    setBusy(true);
+    if (!beginWork()) {
+      return;
+    }
     try {
       if (services.engine.current()) {
         await services.engine.endSession();
       }
       setPhase({ kind: "home", instrument });
+    } catch {
+      setPhase({ kind: "home", instrument });
     } finally {
-      setBusy(false);
+      endWork();
     }
   }
 
-  async function finishSession(
-    instrument: Instrument,
-    _sessionAfter: PracticeSession,
-  ) {
-    const minutesBefore = services.ledger.today().completedMinutes;
+  async function finishSession(instrument: Instrument) {
+    const before = services.ledger.today();
     const completed = await services.engine.endSession();
-    const minutesCredited =
-      services.ledger.today().completedMinutes - minutesBefore;
+    const after = services.ledger.today();
     setPhase({
       kind: "summary",
       instrument,
       session: completed,
-      minutes: minutesCredited,
+      minutes: sessionMinutesCredited(before, after),
     });
   }
 
@@ -68,7 +92,7 @@ export default function App() {
   ) {
     const finished = sessionAfter.index >= sessionAfter.planned.length;
     if (finished) {
-      await finishSession(instrument, sessionAfter);
+      await finishSession(instrument);
       return;
     }
     setPhase({
@@ -79,17 +103,19 @@ export default function App() {
   }
 
   async function submitPiano(pitchesMidi: number[]) {
-    if (phase.kind !== "practice" || busy || phase.feedback) {
+    if (phase.kind !== "practice" || phase.feedback || !beginWork()) {
       return;
     }
     const answeredIndex = phase.session.index;
     const drill = phase.session.planned[answeredIndex];
     if (!drill) {
+      endWork();
       return;
     }
-    setBusy(true);
+    const instrument = phase.instrument;
+    let session: PracticeSession;
     try {
-      const session = await services.engine.submitAttempt({
+      session = await services.engine.submitAttempt({
         drillId: drill.drillId,
         result: "miss",
         raw: {
@@ -100,47 +126,71 @@ export default function App() {
           })),
         },
       });
-      const last = session.attempts[session.attempts.length - 1]!;
-      setPhase({
-        kind: "practice",
-        instrument: phase.instrument,
-        session,
-        feedback: { result: last.result, drillIndex: answeredIndex },
-      });
-      await wait(FEEDBACK_MS);
-      await afterFeedback(phase.instrument, session);
+    } catch {
+      endWork();
+      return;
+    }
+    const last = session.attempts[session.attempts.length - 1]!;
+    setPhase({
+      kind: "practice",
+      instrument,
+      session,
+      feedback: { result: last.result, drillIndex: answeredIndex },
+    });
+    endWork();
+    await wait(FEEDBACK_MS);
+    if (!beginWork()) {
+      return;
+    }
+    try {
+      await afterFeedback(instrument, session);
+    } catch {
+      // Ignore endSession races.
     } finally {
-      setBusy(false);
+      endWork();
     }
   }
 
   async function submitVoice(choice: "hit" | "miss") {
-    if (phase.kind !== "practice" || busy || phase.feedback) {
+    if (phase.kind !== "practice" || phase.feedback || !beginWork()) {
       return;
     }
     const answeredIndex = phase.session.index;
     const drill = phase.session.planned[answeredIndex];
     if (!drill) {
+      endWork();
       return;
     }
-    setBusy(true);
+    const instrument = phase.instrument;
+    let session: PracticeSession;
     try {
-      const session = await services.engine.submitAttempt({
+      session = await services.engine.submitAttempt({
         drillId: drill.drillId,
         result: choice,
         raw: { kind: "manual", choice },
       });
-      const last = session.attempts[session.attempts.length - 1]!;
-      setPhase({
-        kind: "practice",
-        instrument: phase.instrument,
-        session,
-        feedback: { result: last.result, drillIndex: answeredIndex },
-      });
-      await wait(FEEDBACK_MS);
-      await afterFeedback(phase.instrument, session);
+    } catch {
+      endWork();
+      return;
+    }
+    const last = session.attempts[session.attempts.length - 1]!;
+    setPhase({
+      kind: "practice",
+      instrument,
+      session,
+      feedback: { result: last.result, drillIndex: answeredIndex },
+    });
+    endWork();
+    await wait(FEEDBACK_MS);
+    if (!beginWork()) {
+      return;
+    }
+    try {
+      await afterFeedback(instrument, session);
+    } catch {
+      // Ignore endSession races.
     } finally {
-      setBusy(false);
+      endWork();
     }
   }
 
@@ -160,8 +210,12 @@ export default function App() {
           instrument={phase.instrument}
           daily={daily}
           streak={streak}
-          onStart={() => {
-            void startSession(phase.instrument);
+          busy={busy}
+          onStartSightReading={() => {
+            void startSession(phase.instrument, "sight_reading");
+          }}
+          onStartTheory={() => {
+            void startSession(phase.instrument, "theory");
           }}
           onSwitchInstrument={() => setPhase({ kind: "onboarding" })}
         />
@@ -189,9 +243,10 @@ export default function App() {
         <SummaryScreen
           session={phase.session}
           minutes={phase.minutes}
-          onDone={() =>
-            setPhase({ kind: "home", instrument: phase.instrument })
-          }
+          onDone={() => {
+            homeSettleUntil.current = homeSettleDeadline();
+            setPhase({ kind: "home", instrument: phase.instrument });
+          }}
         />
       ) : null}
 

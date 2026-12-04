@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildStaffDrawables } from "./drawables";
 import {
   CLEF_RESERVE_PX,
+  MIN_CLEF_TO_NOTE_GAP,
   layoutStaff,
   staffStepToY,
 } from "./layout";
@@ -154,6 +155,28 @@ describe("layoutStaff geometry", () => {
     expect(layout.noteStartX).toBe(16 + layout.clefReserve);
     expect(layout.notes[0]!.x).toBeGreaterThanOrEqual(layout.noteStartX);
     expect(layout.notes[0]!.x).toBeGreaterThan(layout.clefX + 20);
+  });
+
+  it("keeps beat-0 noteheads clear of the clef glyph", () => {
+    const layout = layoutStaff(pianoSteps, { paddingX: 16 });
+    const beat0 = layout.notes[0]!;
+    expect(beat0.x - layout.clefX).toBeGreaterThanOrEqual(MIN_CLEF_TO_NOTE_GAP);
+    // Review measured clef ink to ~x58 at font 52; our first note must clear that band.
+    expect(beat0.x).toBeGreaterThanOrEqual(70);
+  });
+
+  it("grows height so extreme ledger notes stay inside the viewBox", () => {
+    const layout = layoutStaff({
+      ...pianoSteps,
+      events: [
+        { pitchMidi: 48, durationBeats: 1, startBeat: 0 }, // C3
+        { pitchMidi: 88, durationBeats: 1, startBeat: 1 }, // E6
+      ],
+    });
+    for (const note of layout.notes) {
+      expect(note.y).toBeGreaterThan(0);
+      expect(note.y).toBeLessThan(layout.height);
+    }
   });
 
   it("orders note x by startBeat and keeps C4 below the bottom line", () => {

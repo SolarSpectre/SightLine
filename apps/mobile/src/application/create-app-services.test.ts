@@ -3,9 +3,11 @@ import { createAppServices } from "./create-app-services";
 
 describe("createAppServices", () => {
   it("runs a piano sight-reading loop that updates the ledger on end", async () => {
+    let now = Date.parse("2026-04-04T12:00:00.000Z");
     const { engine, ledger } = createAppServices({
       today: "2026-04-04",
       defaultDrillCount: 2,
+      now: () => new Date(now),
     });
 
     expect(ledger.today().completedMinutes).toBe(0);
@@ -23,6 +25,7 @@ describe("createAppServices", () => {
         ? drill.expected.pitchesMidi
         : [60];
 
+    now += 30_000;
     await engine.submitAttempt({
       drillId: drill.drillId,
       result: "hit",
@@ -38,8 +41,10 @@ describe("createAppServices", () => {
     const after = engine.current();
     expect(after?.attempts[0]?.result).toBe("hit");
 
-    // Finish remaining drills quickly so endSession credits minutes.
-    while (engine.current() && engine.current()!.index < engine.current()!.planned.length) {
+    while (
+      engine.current() &&
+      engine.current()!.index < engine.current()!.planned.length
+    ) {
       const cur = engine.current()!;
       const d = cur.planned[cur.index]!;
       await engine.submitAttempt({
@@ -49,8 +54,9 @@ describe("createAppServices", () => {
       });
     }
 
+    now += 30_000;
     await engine.endSession();
     expect(engine.current()).toBeNull();
-    expect(ledger.today().completedMinutes).toBeGreaterThan(0);
+    expect(ledger.today().completedMinutes).toBeCloseTo(1, 5);
   });
 });

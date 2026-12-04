@@ -5,6 +5,7 @@ export {
   CLEF_RESERVE_PX,
   KEY_SIG_SPACING,
   TIME_SIG_WIDTH,
+  MIN_CLEF_TO_NOTE_GAP,
 } from "./layout";
 export {
   midiToDiatonicDegree,

@@ -69,4 +69,58 @@ describe("InMemoryMotivationLedger", () => {
     expect(ledger.streak().current).toBe(0);
     expect(ledger.streak().best).toBe(1);
   });
+
+  it("starts a fresh streak of 1 after a gap, not 2→1", () => {
+    let clock = Date.parse("2026-12-01T12:00:00.000Z");
+    const ledger = new InMemoryMotivationLedger({
+      now: () => new Date(clock),
+    });
+    ledger.apply({
+      type: "session_completed",
+      sessionId: asSessionId("s1"),
+      at: asISODateTime("2026-12-01T12:00:00.000Z"),
+      minutes: 15,
+    });
+    clock = Date.parse("2026-12-02T12:00:00.000Z");
+    ledger.apply({
+      type: "session_completed",
+      sessionId: asSessionId("s2"),
+      at: asISODateTime("2026-12-02T12:00:00.000Z"),
+      minutes: 15,
+    });
+    expect(ledger.streak().current).toBe(2);
+
+    clock = Date.parse("2026-12-05T12:00:00.000Z");
+    expect(ledger.streak().current).toBe(0);
+
+    ledger.apply({
+      type: "session_completed",
+      sessionId: asSessionId("s3"),
+      at: asISODateTime("2026-12-05T12:00:00.000Z"),
+      minutes: 15,
+    });
+    expect(ledger.streak().current).toBe(1);
+    expect(ledger.streak().best).toBe(2);
+  });
+
+  it("rolls the day inside apply so session_started sees today", () => {
+    let clock = Date.parse("2026-12-01T12:00:00.000Z");
+    const ledger = new InMemoryMotivationLedger({
+      now: () => new Date(clock),
+    });
+    ledger.apply({
+      type: "session_completed",
+      sessionId: asSessionId("s1"),
+      at: asISODateTime("2026-12-01T12:00:00.000Z"),
+      minutes: 5,
+    });
+    clock = Date.parse("2026-12-02T12:00:00.000Z");
+    const after = ledger.apply({
+      type: "session_started",
+      sessionId: asSessionId("s2"),
+      at: asISODateTime("2026-12-02T12:00:00.000Z"),
+    });
+    expect(after.daily.date).toBe("2026-12-02");
+    expect(after.daily.completedMinutes).toBe(0);
+  });
 });

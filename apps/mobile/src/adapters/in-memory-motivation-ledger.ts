@@ -34,6 +34,8 @@ export class InMemoryMotivationLedger implements MotivationLedger {
   }
 
   apply(event: PracticeEvent): MotivationState {
+    // Roll first so apply() never returns yesterday's daily on a new day.
+    this.rollDayIfNeeded();
     const today = this.calendarDay();
     this.state = applyPracticeEvent(this.state, event, today);
     return this.snapshot();

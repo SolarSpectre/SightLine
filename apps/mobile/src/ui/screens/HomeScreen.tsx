@@ -6,7 +6,9 @@ type Props = {
   instrument: Instrument;
   daily: DailyGoalState;
   streak: StreakState;
-  onStart: () => void;
+  busy?: boolean;
+  onStartSightReading: () => void;
+  onStartTheory: () => void;
   onSwitchInstrument: () => void;
 };
 
@@ -14,7 +16,9 @@ export function HomeScreen({
   instrument,
   daily,
   streak,
-  onStart,
+  busy,
+  onStartSightReading,
+  onStartTheory,
   onSwitchInstrument,
 }: Props) {
   const remaining = Math.max(0, daily.goalMinutes - daily.completedMinutes);
@@ -44,15 +48,33 @@ export function HomeScreen({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Start sight reading"
-        onPress={onStart}
-        style={({ pressed }) => [styles.cta, pressed && styles.ctaPressed]}
+        disabled={busy}
+        onPress={onStartSightReading}
+        style={({ pressed }) => [
+          styles.cta,
+          (pressed || busy) && styles.ctaPressed,
+        ]}
       >
         <Text style={styles.ctaText}>Start sight reading</Text>
       </Pressable>
 
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel="Start theory"
+        disabled={busy}
+        onPress={onStartTheory}
+        style={({ pressed }) => [
+          styles.secondaryCta,
+          (pressed || busy) && styles.ctaPressed,
+        ]}
+      >
+        <Text style={styles.secondaryCtaText}>Practice theory</Text>
+      </Pressable>
+
+      <Pressable
+        accessibilityRole="button"
         accessibilityLabel="Switch instrument"
+        disabled={busy}
         onPress={onSwitchInstrument}
         style={styles.link}
       >
@@ -117,6 +139,14 @@ const styles = StyleSheet.create({
     paddingVertical: space.md + 2,
     alignItems: "center",
   },
+  secondaryCta: {
+    backgroundColor: colors.bgElevated,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingVertical: space.md + 2,
+    alignItems: "center",
+  },
   ctaPressed: {
     opacity: 0.85,
   },
@@ -124,6 +154,11 @@ const styles = StyleSheet.create({
     color: "#06221f",
     fontSize: 17,
     fontWeight: "700",
+  },
+  secondaryCtaText: {
+    color: colors.text,
+    fontSize: 17,
+    fontWeight: "600",
   },
   link: {
     alignItems: "center",

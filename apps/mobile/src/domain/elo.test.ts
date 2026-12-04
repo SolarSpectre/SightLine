@@ -11,9 +11,9 @@ import {
 import type { Attempt } from "./types";
 
 describe("resultScore", () => {
-  it("maps hit/partial/miss to 1/0.5/0", () => {
+  it("maps hit to 1 and treats partial like miss (0)", () => {
     expect(resultScore("hit")).toBe(1);
-    expect(resultScore("partial")).toBe(0.5);
+    expect(resultScore("partial")).toBe(0);
     expect(resultScore("miss")).toBe(0);
   });
 });
@@ -48,6 +48,16 @@ describe("updateElo", () => {
       at: "2026-12-04T12:01:00.000Z",
     });
     expect(after.elo).toBeLessThan(DEFAULT_ELO);
+  });
+
+  it("does not raise elo on a partial against a harder drill", () => {
+    const skillId = asSkillId("sight.pitch.treble.skips");
+    const before = emptyEstimate(skillId, "2026-12-04T12:00:00.000Z");
+    const after = updateElo(before, "partial", {
+      opponentElo: 1050,
+      at: "2026-12-04T12:01:00.000Z",
+    });
+    expect(after.elo).toBeLessThanOrEqual(before.elo);
   });
 
   it("does not mutate the original estimate", () => {

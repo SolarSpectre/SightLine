@@ -213,11 +213,10 @@ export class InMemoryPracticeEngine implements PracticeEngine {
       ? Math.max(0, endedMs - startedMs)
       : 0;
 
-    // Empty sessions (no attempts) never credit minutes toward the daily goal.
+    // Empty sessions credit nothing. Otherwise credit real elapsed minutes
+    // (fractional) — never a 1-minute floor that farmed the daily goal in ~51s.
     const minutes =
-      this.session.attempts.length === 0
-        ? 0
-        : Math.max(1, Math.ceil(elapsedMs / 60_000));
+      this.session.attempts.length === 0 ? 0 : elapsedMs / 60_000;
 
     const completed = deepFreeze(cloneSession(this.session));
     const event: PracticeEvent = {

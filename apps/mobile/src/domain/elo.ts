@@ -7,13 +7,16 @@ export const DEFAULT_ELO = 1000;
 /** K-factor for MVP adaptive updates (coarse bands). */
 export const ELO_K = 32;
 
-/** Result → expected-score mapping for elo. */
+/**
+ * Result → score mapping for elo.
+ * Partial counts as a miss so overlapping-but-wrong answers cannot raise elo
+ * against harder drills (review-2 finding 1).
+ */
 export function resultScore(result: Attempt["result"]): number {
   switch (result) {
     case "hit":
       return 1;
     case "partial":
-      return 0.5;
     case "miss":
       return 0;
   }

@@ -66,7 +66,7 @@ export function StaffView({
                 x={d.x}
                 y={d.y + 18}
                 fill={stroke}
-                fontSize={52}
+                fontSize={44}
                 fontFamily="serif"
               >
                 {d.clef === "treble" ? "𝄞" : "𝄢"}

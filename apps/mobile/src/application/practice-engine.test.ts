@@ -132,7 +132,30 @@ describe("InMemoryPracticeEngine", () => {
     const completed = events.find((e) => e.type === "session_completed");
     expect(completed?.type).toBe("session_completed");
     if (completed?.type === "session_completed") {
-      expect(completed.minutes).toBeGreaterThanOrEqual(1);
+      // 180s elapsed → exactly 3 real minutes (no 1-minute floor).
+      expect(completed.minutes).toBe(3);
+    }
+  });
+
+  it("credits fractional elapsed minutes without a 1-minute floor", async () => {
+    const { engine, events, advance } = createEngine();
+    const started = await engine.startSession({
+      instrument: "piano",
+      mode: "sight_reading",
+      minutes: 2,
+    });
+    advance(10_000);
+    await engine.submitAttempt({
+      drillId: started.planned[0]!.drillId,
+      result: "hit",
+    });
+    advance(5_000);
+    await engine.endSession();
+    const completed = events.find((e) => e.type === "session_completed");
+    expect(completed?.type).toBe("session_completed");
+    if (completed?.type === "session_completed") {
+      expect(completed.minutes).toBeCloseTo(15 / 60, 5);
+      expect(completed.minutes).toBeLessThan(1);
     }
   });
 
