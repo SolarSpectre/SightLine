@@ -33,6 +33,10 @@ function isString(value: unknown): value is string {
   return typeof value === "string";
 }
 
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
@@ -150,10 +154,11 @@ const INPUT_SAMPLE_CHECKS: {
       (note) =>
         isRecord(note) &&
         isFiniteNumber(note.pitchMidi) &&
-        isFiniteNumber(note.atMs),
+        isNonNegativeNumber(note.atMs),
     ),
   pitch: (raw) =>
-    isArrayOf(raw.hz, isFiniteNumber) && isFiniteNumber(raw.sampleRateHz),
+    isArrayOf(raw.hz, isFiniteNumber) &&
+    isPositiveNumber(raw.sampleRateHz),
   manual: (raw) => hasOwnKey(ATTEMPT_RESULTS, raw.choice),
 };
 
@@ -168,10 +173,10 @@ function isInputSample(raw: unknown): raw is InputSample {
 function isAttempt(raw: unknown): raw is Attempt {
   return (
     isRecord(raw) &&
-    isString(raw.drillId) &&
+    isNonEmptyString(raw.drillId) &&
     isISODateTime(raw.at) &&
     hasOwnKey(ATTEMPT_RESULTS, raw.result) &&
-    isOptional(raw.latencyMs, isFiniteNumber) &&
+    isOptional(raw.latencyMs, isNonNegativeNumber) &&
     isOptional(raw.raw, isInputSample)
   );
 }
@@ -180,16 +185,17 @@ const PRACTICE_EVENT_CHECKS: {
   readonly [K in PracticeEvent["type"]]: (raw: Raw) => boolean;
 } = {
   session_started: (raw) =>
-    isString(raw.sessionId) &&
+    isNonEmptyString(raw.sessionId) &&
     isISODateTime(raw.at) &&
-    isOptional(raw.songTargetId, isString),
-  attempt_recorded: (raw) => isString(raw.sessionId) && isAttempt(raw.attempt),
+    isOptional(raw.songTargetId, isNonEmptyString),
+  attempt_recorded: (raw) =>
+    isNonEmptyString(raw.sessionId) && isAttempt(raw.attempt),
   session_completed: (raw) =>
-    isString(raw.sessionId) &&
+    isNonEmptyString(raw.sessionId) &&
     isISODateTime(raw.at) &&
     isNonNegativeNumber(raw.minutes),
   song_progressed: (raw) =>
-    isString(raw.songTargetId) &&
+    isNonEmptyString(raw.songTargetId) &&
     isFiniteNumber(raw.delta) &&
     isISODateTime(raw.at),
 };
@@ -205,9 +211,9 @@ export function isPracticeEvent(raw: unknown): raw is PracticeEvent {
 function isSkillEstimate(raw: unknown): raw is SkillEstimate {
   return (
     isRecord(raw) &&
-    isString(raw.skillId) &&
+    isNonEmptyString(raw.skillId) &&
     isFiniteNumber(raw.elo) &&
-    isFiniteNumber(raw.samples) &&
+    isNonNegativeNumber(raw.samples) &&
     isISODateTime(raw.updatedAt)
   );
 }
@@ -215,7 +221,7 @@ function isSkillEstimate(raw: unknown): raw is SkillEstimate {
 function isLearnerSnapshot(raw: unknown): raw is LearnerSnapshot {
   return (
     isRecord(raw) &&
-    isString(raw.userId) &&
+    isNonEmptyString(raw.userId) &&
     hasOwnKey(INSTRUMENTS, raw.instrument) &&
     isArrayOf(raw.estimates, isSkillEstimate) &&
     isPositiveNumber(raw.dailyGoalMinutes)
@@ -245,13 +251,13 @@ function isMotivationState(raw: unknown): raw is MotivationState {
 function isSongTarget(raw: unknown): raw is SongTarget {
   return (
     isRecord(raw) &&
-    isString(raw.spotifyTrackId) &&
-    isString(raw.title) &&
+    isNonEmptyString(raw.spotifyTrackId) &&
+    isNonEmptyString(raw.title) &&
     isArrayOf(raw.artists, isString) &&
     isOptional(raw.imageUrl, isString) &&
     isNonNegativeNumber(raw.durationMs) &&
     hasOwnKey(SONG_SOURCES, raw.source) &&
-    isOptional(raw.playlistId, isString) &&
+    isOptional(raw.playlistId, isNonEmptyString) &&
     hasOwnKey(PRACTICE_STATUSES, raw.practiceStatus) &&
     isUnitInterval(raw.completionRatio)
   );

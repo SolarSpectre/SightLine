@@ -17,6 +17,13 @@ export type QuarantinedOutboxRow = OutboxRow & { readonly reason: string };
  * returns text as written and never interprets it.
  */
 export interface SyncStorage {
+  /**
+   * When set, every SyncStore whose storage shares this key serializes
+   * `drainOutbox` together — even across distinct handle objects over one
+   * localStorage key or SQLite file.
+   */
+  readonly sharedDrainKey?: string;
+
   readCache(key: string): string | null;
   writeCache(key: string, value: string): void;
 

@@ -391,6 +391,14 @@ describe("InMemoryPracticeEngine", () => {
         mode: "song_linked",
       }),
     ).rejects.toThrow(/songTargetId/);
+    await expect(
+      engine.startSession({
+        instrument: "piano",
+        mode: "sight_reading",
+        songTargetId: "",
+      }),
+    ).rejects.toThrow(/songTargetId/);
+    expect(engine.current()).toBeNull();
   });
 
   it("keeps sight share for song_linked mixed plans when theory skills are weaker", async () => {

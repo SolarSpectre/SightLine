@@ -15,6 +15,8 @@ export type InMemoryLearnerProfileOptions = {
   instrument?: Instrument;
   dailyGoalMinutes?: number;
   estimates?: LearnerSnapshot["estimates"];
+  /** Hydrate from SyncStore. */
+  snapshot?: LearnerSnapshot;
 };
 
 /**
@@ -27,15 +29,22 @@ export class InMemoryLearnerProfile implements LearnerProfile {
   private readonly targetEloByDrill = new Map<string, number>();
 
   constructor(options: InMemoryLearnerProfileOptions = {}) {
-    this.snapshot = {
-      userId: asUserId(options.userId ?? "local-user"),
-      instrument: options.instrument ?? "piano",
-      estimates: options.estimates
-        ? options.estimates.map((e) => ({ ...e }))
-        : [],
-      dailyGoalMinutes:
-        options.dailyGoalMinutes ?? DEFAULT_DAILY_GOAL_MINUTES,
-    };
+    if (options.snapshot) {
+      this.snapshot = {
+        ...options.snapshot,
+        estimates: options.snapshot.estimates.map((e) => ({ ...e })),
+      };
+    } else {
+      this.snapshot = {
+        userId: asUserId(options.userId ?? "local-user"),
+        instrument: options.instrument ?? "piano",
+        estimates: options.estimates
+          ? options.estimates.map((e) => ({ ...e }))
+          : [],
+        dailyGoalMinutes:
+          options.dailyGoalMinutes ?? DEFAULT_DAILY_GOAL_MINUTES,
+      };
+    }
   }
 
   get(): LearnerSnapshot {
@@ -47,6 +56,14 @@ export class InMemoryLearnerProfile implements LearnerProfile {
 
   setInstrument(instrument: Instrument): void {
     this.snapshot = { ...this.snapshot, instrument };
+  }
+
+  /** Replace snapshot (e.g. after merging peer-tab disk state). */
+  replaceSnapshot(snapshot: LearnerSnapshot): void {
+    this.snapshot = {
+      ...snapshot,
+      estimates: snapshot.estimates.map((estimate) => ({ ...estimate })),
+    };
   }
 
   registerDrills(drills: readonly DrillSpec[]): void {

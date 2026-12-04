@@ -11,10 +11,14 @@ import {
  * an instance always sees the current schema.
  */
 export class SqliteSyncStorage implements SyncStorage {
+  readonly sharedDrainKey: string;
+
   constructor(
     private readonly db: SqliteDatabase,
     migrations: readonly Migration[] = MIGRATIONS,
+    sharedDrainKey = "sqlite:default",
   ) {
+    this.sharedDrainKey = sharedDrainKey;
     migrate(db, migrations);
   }
 

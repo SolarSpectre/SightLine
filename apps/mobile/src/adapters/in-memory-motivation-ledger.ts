@@ -14,11 +14,13 @@ export type InMemoryMotivationLedgerOptions = {
   today?: string;
   goalMinutes?: number;
   now?: () => Date;
+  /** Hydrate from SyncStore; day roll still applies on first read. */
+  initialState?: MotivationState;
 };
 
 /**
  * In-memory MotivationLedger — sole writer of goals/streaks/song ratios.
- * Local-first; SQLite sync lands later.
+ * Snapshots may be persisted by the DI root via SyncStore.
  */
 export class InMemoryMotivationLedger implements MotivationLedger {
   private state: MotivationState;
@@ -30,7 +32,13 @@ export class InMemoryMotivationLedger implements MotivationLedger {
     this.now = options.now ?? (() => new Date());
     this.pinnedToday = options.today ?? null;
     const today = this.calendarDay();
-    this.state = initialMotivationState(today, options.goalMinutes);
+    this.state = options.initialState
+      ? {
+          daily: { ...options.initialState.daily },
+          streak: { ...options.initialState.streak },
+          songCompletion: { ...options.initialState.songCompletion },
+        }
+      : initialMotivationState(today, options.goalMinutes);
   }
 
   apply(event: PracticeEvent): MotivationState {
@@ -55,9 +63,18 @@ export class InMemoryMotivationLedger implements MotivationLedger {
     return this.state.songCompletion[songTargetId] ?? 0;
   }
 
-  /** Test / debug helper. */
+  /** Test / DI helper. */
   getState(): MotivationState {
     return this.snapshot();
+  }
+
+  /** Replace in-memory state (e.g. rehydrate peer-tab disk before apply). */
+  replaceState(state: MotivationState): void {
+    this.state = {
+      daily: { ...state.daily },
+      streak: { ...state.streak },
+      songCompletion: { ...state.songCompletion },
+    };
   }
 
   private calendarDay(): string {
