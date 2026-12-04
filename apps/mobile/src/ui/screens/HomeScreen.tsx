@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { DailyGoalState, Instrument, StreakState } from "../../domain";
+import { formatMinutesLeft } from "../session-minutes";
 import { colors, space } from "../theme";
 
 type Props = {
@@ -30,7 +31,7 @@ export function HomeScreen({
 
       <View style={styles.stats}>
         <View style={styles.stat}>
-          <Text style={styles.statValue}>{remaining}</Text>
+          <Text style={styles.statValue}>{formatMinutesLeft(remaining)}</Text>
           <Text style={styles.statLabel}>min left of {daily.goalMinutes}</Text>
         </View>
         <View style={styles.stat}>
