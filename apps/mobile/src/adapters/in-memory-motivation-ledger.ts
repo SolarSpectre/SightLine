@@ -1,0 +1,94 @@
+import {
+  applyPracticeEvent,
+  initialMotivationState,
+  type DailyGoalState,
+  type MotivationState,
+  type PracticeEvent,
+  type StreakState,
+} from "../domain";
+import type { MotivationLedger } from "../ports";
+
+export type InMemoryMotivationLedgerOptions = {
+  /** YYYY-MM-DD; defaults to local today. */
+  today?: string;
+  goalMinutes?: number;
+  now?: () => Date;
+};
+
+/**
+ * In-memory MotivationLedger — sole writer of goals/streaks/song ratios.
+ * Local-first; SQLite sync lands later.
+ */
+export class InMemoryMotivationLedger implements MotivationLedger {
+  private state: MotivationState;
+  private readonly now: () => Date;
+  /** When set, calendar day is fixed (tests); otherwise derived from `now`. */
+  private readonly pinnedToday: string | null;
+
+  constructor(options: InMemoryMotivationLedgerOptions = {}) {
+    this.now = options.now ?? (() => new Date());
+    this.pinnedToday = options.today ?? null;
+    const today = this.calendarDay();
+    this.state = initialMotivationState(today, options.goalMinutes);
+  }
+
+  apply(event: PracticeEvent): MotivationState {
+    const today = this.calendarDay();
+    this.state = applyPracticeEvent(this.state, event, today);
+    return this.snapshot();
+  }
+
+  today(): DailyGoalState {
+    this.rollDayIfNeeded();
+    return { ...this.state.daily };
+  }
+
+  streak(): StreakState {
+    this.rollDayIfNeeded();
+    return { ...this.state.streak };
+  }
+
+  songProgress(songTargetId: string): number {
+    return this.state.songCompletion[songTargetId] ?? 0;
+  }
+
+  /** Test / debug helper. */
+  getState(): MotivationState {
+    return this.snapshot();
+  }
+
+  private calendarDay(): string {
+    return this.pinnedToday ?? localYmd(this.now());
+  }
+
+  private rollDayIfNeeded(): void {
+    const today = this.calendarDay();
+    if (this.state.daily.date === today) {
+      return;
+    }
+    this.state = {
+      ...this.state,
+      daily: {
+        date: today,
+        goalMinutes: this.state.daily.goalMinutes,
+        completedMinutes: 0,
+        met: false,
+      },
+    };
+  }
+
+  private snapshot(): MotivationState {
+    return {
+      daily: { ...this.state.daily },
+      streak: { ...this.state.streak },
+      songCompletion: { ...this.state.songCompletion },
+    };
+  }
+}
+
+function localYmd(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}

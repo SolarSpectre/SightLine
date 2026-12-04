@@ -100,8 +100,7 @@ export function StaffView({
               rx={7}
               ry={5}
               fill={noteFill}
-              rotation={-20}
-              origin={`${note.x}, ${note.y}`}
+              transform={`rotate(-20 ${note.x} ${note.y})`}
             />
           )}
         </G>

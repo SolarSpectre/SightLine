@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+import { asISODateTime, asSessionId } from "../domain";
+import { InMemoryMotivationLedger } from "./in-memory-motivation-ledger";
+
+describe("InMemoryMotivationLedger", () => {
+  it("exposes the default 15-minute daily goal and zero streak", () => {
+    const ledger = new InMemoryMotivationLedger({
+      today: "2026-04-04",
+    });
+    expect(ledger.today()).toMatchObject({
+      date: "2026-04-04",
+      goalMinutes: 15,
+      completedMinutes: 0,
+      met: false,
+    });
+    expect(ledger.streak()).toMatchObject({
+      current: 0,
+      best: 0,
+      lastMetDate: null,
+    });
+  });
+
+  it("credits session_completed minutes toward the goal and opens a streak when met", () => {
+    const ledger = new InMemoryMotivationLedger({ today: "2026-04-04" });
+    ledger.apply({
+      type: "session_completed",
+      sessionId: asSessionId("s1"),
+      at: asISODateTime("2026-04-04T12:00:00.000Z"),
+      minutes: 15,
+    });
+    expect(ledger.today().met).toBe(true);
+    expect(ledger.today().completedMinutes).toBe(15);
+    expect(ledger.streak().current).toBe(1);
+    expect(ledger.streak().lastMetDate).toBe("2026-04-04");
+  });
+
+  it("ignores attempt_recorded for goal accounting", () => {
+    const ledger = new InMemoryMotivationLedger({ today: "2026-04-04" });
+    const before = ledger.today();
+    ledger.apply({
+      type: "attempt_recorded",
+      sessionId: asSessionId("s1"),
+      attempt: {
+        drillId: "d1",
+        at: asISODateTime("2026-04-04T12:00:00.000Z"),
+        result: "hit",
+      },
+    });
+    expect(ledger.today()).toEqual(before);
+  });
+});

@@ -19,3 +19,7 @@ export {
   VOICE_MIDI_MIN,
   VOICE_MIDI_MAX,
 } from "./load-content-pack";
+export {
+  InMemoryMotivationLedger,
+  type InMemoryMotivationLedgerOptions,
+} from "./in-memory-motivation-ledger";
