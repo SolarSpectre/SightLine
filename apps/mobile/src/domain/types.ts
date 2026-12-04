@@ -88,10 +88,15 @@ export type InputSample =
   | { kind: "pitch"; hz: number[]; sampleRateHz: number }
   | { kind: "manual"; choice: "hit" | "miss" | "partial" };
 
+export type DrillKind = "sight_reading" | "theory";
+
 export type DrillSpec = {
   drillId: string;
   skillIds: SkillId[];
   instrument: Instrument;
+  /** Adaptive difficulty of this drill on the elo scale. */
+  targetElo: number;
+  kind: DrillKind;
   notation: NotationSnippet;
   prompt: string;
   expected: AnswerModel;

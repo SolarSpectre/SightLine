@@ -17,14 +17,22 @@ Android-first music theory practice app with a **sight-reading** daily loop for 
 
 ```
 apps/mobile/          # Expo app
-  src/domain/         # pure types + helpers (elo, scoring, motivation)
+  src/domain/         # pure types + helpers (elo, scoring, motivation, skills)
   src/ports/          # interfaces (PracticeEngine, SpotifyPort, …)
-  src/adapters/       # SQLite, Spotify, input stubs (not yet)
-  src/application/    # PracticeEngine wiring (not yet)
+  src/adapters/       # in-memory LearnerProfile + ContentCatalog (SQLite/Spotify later)
+  src/application/    # InMemoryPracticeEngine wiring
   src/ui/             # screens only
-  content/            # static lesson/drill packs (not yet)
+  content/v1/         # MVP drill pack (~20 sight-reading + ~10 theory)
 packages/notation/    # staff render helpers (placeholder)
 ```
+
+### MVP defaults
+
+- Voice grading: self-grade
+- Accounts: device-local
+- Clefs: treble only
+- Daily goal: 15 minutes
+- Default mixed plans: ≥60% sight-reading drills
 
 ### Develop
 
