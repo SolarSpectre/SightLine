@@ -213,7 +213,7 @@ function isSkillEstimate(raw: unknown): raw is SkillEstimate {
     isRecord(raw) &&
     isNonEmptyString(raw.skillId) &&
     isFiniteNumber(raw.elo) &&
-    isFiniteNumber(raw.samples) &&
+    isNonNegativeNumber(raw.samples) &&
     isISODateTime(raw.updatedAt)
   );
 }

@@ -92,8 +92,9 @@ export const STORAGE_KINDS: StorageKind[] = [
     available: sqliteAvailable,
     create() {
       const file = createSqliteFile();
+      const drainKey = `sqlite:test:${Math.random().toString(36).slice(2)}`;
       return {
-        reopen: () => new SqliteSyncStorage(file.open()),
+        reopen: () => new SqliteSyncStorage(file.open(), undefined, drainKey),
         cleanup: file.cleanup,
       };
     },

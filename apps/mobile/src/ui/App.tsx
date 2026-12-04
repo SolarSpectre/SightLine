@@ -2,8 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import {
-  createAppServices,
-  createMemorySyncStore,
+  bootAppServices,
   isOnboardingComplete,
   markOnboardingComplete,
 } from "../application";
@@ -29,16 +28,12 @@ function openAppSyncStore(): SyncStore {
   if (isWebPlatform()) {
     return createWebSyncStore();
   }
-  try {
-    return createExpoSyncStore();
-  } catch {
-    return createMemorySyncStore();
-  }
+  return createExpoSyncStore();
 }
 
 export default function App() {
   const services = useMemo(
-    () => createAppServices({ syncStore: openAppSyncStore() }),
+    () => bootAppServices(openAppSyncStore),
     [],
   );
   const [phase, setPhase] = useState<AppPhase>(() => {

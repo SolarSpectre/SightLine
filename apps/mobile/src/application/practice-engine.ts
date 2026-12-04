@@ -147,12 +147,18 @@ export class InMemoryPracticeEngine implements PracticeEngine {
       attempts: [],
     };
 
-    this.emit({
-      type: "session_started",
-      sessionId,
-      at: startedAt,
-      songTargetId: input.songTargetId,
-    });
+    try {
+      this.emit({
+        type: "session_started",
+        sessionId,
+        at: startedAt,
+        songTargetId: input.songTargetId,
+      });
+    } catch (error) {
+      // Roll back so a rejecting onEvent (shape / quota) cannot wedge retries.
+      this.session = null;
+      throw error;
+    }
 
     return deepFreeze(cloneSession(this.session));
   }
@@ -226,8 +232,9 @@ export class InMemoryPracticeEngine implements PracticeEngine {
       minutes,
     };
 
-    // Clear ownership before external callbacks so a throwing ledger cannot
-    // leave the session active or allow a duplicate completion on retry.
+    // Clear before external callbacks so a throwing onEvent cannot leave the
+    // session active or allow a duplicate completion on retry. Callers that
+    // enqueue before mutating ledgers keep memory and disk aligned on failure.
     this.session = null;
     this.emit(event);
     return completed;
@@ -247,13 +254,16 @@ function validateStartInput(input: {
   songTargetId?: string;
   minutes?: number;
 }): void {
+  if (input.songTargetId !== undefined && input.songTargetId.length === 0) {
+    throw new Error("songTargetId must be non-empty when provided");
+  }
   if (input.mode === "song_linked") {
     if (
       typeof input.songTargetId !== "string" ||
       input.songTargetId.length === 0
     ) {
       throw new Error(
-        'song_linked sessions require a non-empty songTargetId',
+        "song_linked sessions require a non-empty songTargetId",
       );
     }
   }

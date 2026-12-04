@@ -58,6 +58,14 @@ export class InMemoryLearnerProfile implements LearnerProfile {
     this.snapshot = { ...this.snapshot, instrument };
   }
 
+  /** Replace snapshot (e.g. after merging peer-tab disk state). */
+  replaceSnapshot(snapshot: LearnerSnapshot): void {
+    this.snapshot = {
+      ...snapshot,
+      estimates: snapshot.estimates.map((estimate) => ({ ...estimate })),
+    };
+  }
+
   registerDrills(drills: readonly DrillSpec[]): void {
     for (const drill of drills) {
       this.skillIdsByDrill.set(drill.drillId, [...drill.skillIds]);

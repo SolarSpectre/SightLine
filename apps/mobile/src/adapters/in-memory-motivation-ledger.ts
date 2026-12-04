@@ -63,9 +63,18 @@ export class InMemoryMotivationLedger implements MotivationLedger {
     return this.state.songCompletion[songTargetId] ?? 0;
   }
 
-  /** Test / debug helper. */
+  /** Test / DI helper. */
   getState(): MotivationState {
     return this.snapshot();
+  }
+
+  /** Replace in-memory state (e.g. rehydrate peer-tab disk before apply). */
+  replaceState(state: MotivationState): void {
+    this.state = {
+      daily: { ...state.daily },
+      streak: { ...state.streak },
+      songCompletion: { ...state.songCompletion },
+    };
   }
 
   private calendarDay(): string {

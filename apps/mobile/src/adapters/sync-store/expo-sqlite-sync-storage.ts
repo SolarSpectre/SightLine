@@ -7,5 +7,5 @@ export function openExpoSqliteSyncStorage(
 ): SqliteSyncStorage {
   const db = openDatabaseSync(databaseName);
   db.execSync("PRAGMA journal_mode = WAL;");
-  return new SqliteSyncStorage(db);
+  return new SqliteSyncStorage(db, undefined, `sqlite:${databaseName}`);
 }

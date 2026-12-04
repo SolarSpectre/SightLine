@@ -12,6 +12,7 @@ import type {
   LearnerSnapshot,
   MotivationState,
   PracticeEvent,
+  SkillEstimate,
 } from "../domain";
 import type { PracticeEngine, SyncStore } from "../ports";
 import { InMemoryPracticeEngine } from "./practice-engine";
@@ -63,18 +64,32 @@ export function createAppServices(
   });
 
   const persist = () => {
+    const diskLearner = sync.cacheGet<LearnerSnapshot>("learnerProfile");
+    if (diskLearner) {
+      learner.replaceSnapshot(mergeLearnerSnapshots(diskLearner, learner.get()));
+    }
     sync.cacheSet("learnerProfile", learner.get());
     sync.cacheSet("motivation", ledger.getState());
   };
-  // Persist hydrated (or fresh) snapshots so a cold start always has keys.
+
+  // Force day-roll into memory, then persist so a boot-only read cannot leave
+  // yesterday's met goal on disk for the next cold start.
+  ledger.today();
   persist();
 
   const engine = new InMemoryPracticeEngine(learner, catalog, {
     defaultDrillCount: options.defaultDrillCount ?? 3,
     now: options.now,
     onEvent: (event: PracticeEvent) => {
-      ledger.apply(event);
+      // Pull peer-tab motivation before apply so later persist does not clobber.
+      const diskMotivation = sync.cacheGet<MotivationState>("motivation");
+      if (diskMotivation) {
+        ledger.replaceState(diskMotivation);
+        ledger.today();
+      }
+      // Enqueue first: a storage failure must not leave ledger ahead of disk.
       sync.enqueue(event);
+      ledger.apply(event);
       persist();
     },
   });
@@ -97,4 +112,35 @@ function ensureContentCached(sync: SyncStore, pack: ContentPack): void {
     sync.cacheSet("contentPack", pack);
     sync.cacheSet("contentVersion", pack.contentVersion);
   }
+}
+
+/** Prefer local instrument; merge skill estimates by latest updatedAt / samples. */
+export function mergeLearnerSnapshots(
+  disk: LearnerSnapshot,
+  local: LearnerSnapshot,
+): LearnerSnapshot {
+  const bySkill = new Map<string, SkillEstimate>();
+  for (const estimate of disk.estimates) {
+    bySkill.set(String(estimate.skillId), { ...estimate });
+  }
+  for (const estimate of local.estimates) {
+    const key = String(estimate.skillId);
+    const prior = bySkill.get(key);
+    if (!prior || preferEstimate(estimate, prior)) {
+      bySkill.set(key, { ...estimate });
+    }
+  }
+  return {
+    userId: local.userId,
+    instrument: local.instrument,
+    dailyGoalMinutes: local.dailyGoalMinutes,
+    estimates: [...bySkill.values()],
+  };
+}
+
+function preferEstimate(candidate: SkillEstimate, prior: SkillEstimate): boolean {
+  if (candidate.updatedAt !== prior.updatedAt) {
+    return candidate.updatedAt > prior.updatedAt;
+  }
+  return candidate.samples >= prior.samples;
 }

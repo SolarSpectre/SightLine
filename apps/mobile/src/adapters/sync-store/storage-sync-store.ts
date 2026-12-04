@@ -40,8 +40,27 @@ function parseJson(text: string): ParsedJson {
  * A stored cache value that fails to parse reads as a miss. A stored event
  * that fails to parse moves to quarantine, so it cannot block later events.
  */
-/** Serializes drain across every StorageSyncStore that shares a SyncStorage. */
+/** Serializes drain across store instances that share one SyncStorage object. */
 const drainTailByStorage = new WeakMap<object, Promise<unknown>>();
+/** Serializes drain across distinct handles that share one durable backing store. */
+const drainTailBySharedKey = new Map<string, Promise<unknown>>();
+
+function readDrainTail(storage: SyncStorage): Promise<unknown> {
+  const key = storage.sharedDrainKey;
+  if (key !== undefined) {
+    return drainTailBySharedKey.get(key) ?? Promise.resolve();
+  }
+  return drainTailByStorage.get(storage) ?? Promise.resolve();
+}
+
+function writeDrainTail(storage: SyncStorage, tail: Promise<unknown>): void {
+  const key = storage.sharedDrainKey;
+  if (key !== undefined) {
+    drainTailBySharedKey.set(key, tail);
+    return;
+  }
+  drainTailByStorage.set(storage, tail);
+}
 
 export class StorageSyncStore implements SyncStore {
   private readonly storage: SyncStorage;
@@ -130,9 +149,9 @@ export class StorageSyncStore implements SyncStore {
    * that share the same storage.
    */
   drainOutbox(): Promise<PracticeEvent[]> {
-    const previous = drainTailByStorage.get(this.storage) ?? Promise.resolve();
+    const previous = readDrainTail(this.storage);
     const drain = previous.catch(() => undefined).then(() => this.drainPending());
-    drainTailByStorage.set(this.storage, drain.catch(() => undefined));
+    writeDrainTail(this.storage, drain.catch(() => undefined));
     return drain;
   }
 
@@ -141,6 +160,20 @@ export class StorageSyncStore implements SyncStore {
     const batch: OutboxEntry[] = [];
 
     for (const row of rows) {
+      if (
+        row == null ||
+        typeof row !== "object" ||
+        typeof row.seq !== "number" ||
+        typeof row.eventId !== "string" ||
+        typeof row.payload !== "string"
+      ) {
+        this.onCorrupt({
+          kind: "outbox",
+          eventId: "invalid-row",
+          reason: "invalid_shape",
+        });
+        continue;
+      }
       const parsed = parseJson(row.payload);
       if (parsed.ok && isPracticeEvent(parsed.value)) {
         batch.push({
