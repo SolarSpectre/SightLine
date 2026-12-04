@@ -25,6 +25,7 @@ export type SpotifyAuth = {
 
 export const SPOTIFY_TOKEN_URL = "https://accounts.spotify.com/api/token";
 export const REFRESH_SKEW_MS = 60_000;
+export const DEFAULT_TOKEN_FETCH_TIMEOUT_MS = 15_000;
 
 /**
  * Strictly serialized auth.
@@ -43,6 +44,7 @@ export function createSpotifyAuth(deps: {
   pkceCrypto: PkceCrypto;
   fetch: FetchLike;
   now: () => number;
+  tokenFetchTimeoutMs?: number;
 }): SpotifyAuth {
   let epoch = 0;
   let busy = false;
@@ -256,14 +258,50 @@ export function createSpotifyAuth(deps: {
   }
 
   async function postToken(params: Record<string, string>) {
+    const timeoutMs =
+      deps.tokenFetchTimeoutMs ?? DEFAULT_TOKEN_FETCH_TIMEOUT_MS;
+    const controller = new AbortController();
+    let timedOut = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    async function attempt(): Promise<TokenPost> {
+      try {
+        const response = await deps.fetch(SPOTIFY_TOKEN_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: formEncode(params),
+          signal: controller.signal,
+        });
+        return { kind: "response", response };
+      } catch (cause) {
+        return { kind: "error", cause };
+      }
+    }
+
     try {
-      return await deps.fetch(SPOTIFY_TOKEN_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: formEncode(params),
+      const fetchResult = attempt();
+      const timeoutResult = new Promise<TokenPost>((resolve) => {
+        timer = setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+          resolve({ kind: "timeout" });
+        }, timeoutMs);
       });
-    } catch (cause) {
-      throw new SpotifyError({ kind: "network" }, { cause });
+      const winner = await Promise.race([fetchResult, timeoutResult]);
+      if (winner.kind === "response") {
+        return winner.response;
+      }
+      if (winner.kind === "timeout") {
+        throw new SpotifyError({ kind: "timeout" });
+      }
+      if (timedOut || isAbortError(winner.cause)) {
+        throw new SpotifyError({ kind: "timeout" }, { cause: winner.cause });
+      }
+      throw new SpotifyError({ kind: "network" }, { cause: winner.cause });
+    } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
     }
   }
 
@@ -276,6 +314,20 @@ export function createSpotifyAuth(deps: {
     isBusy: () => busy || connectInFlight !== null || refreshByToken.size > 0,
     authSession: () => epoch,
   };
+}
+
+type TokenPost =
+  | { kind: "response"; response: Awaited<ReturnType<FetchLike>> }
+  | { kind: "error"; cause: unknown }
+  | { kind: "timeout" };
+
+function isAbortError(cause: unknown): boolean {
+  return (
+    typeof cause === "object" &&
+    cause !== null &&
+    "name" in cause &&
+    (cause.name === "AbortError" || cause.name === "TimeoutError")
+  );
 }
 
 async function readJson(response: {

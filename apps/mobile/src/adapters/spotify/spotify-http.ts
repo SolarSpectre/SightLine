@@ -7,6 +7,7 @@ export type FetchLike = (
     method?: "GET" | "POST";
     headers?: Record<string, string>;
     body?: string;
+    signal?: AbortSignal;
   },
 ) => Promise<{
   status: number;

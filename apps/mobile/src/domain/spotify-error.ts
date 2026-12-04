@@ -8,6 +8,7 @@ export type SpotifyFailure =
   | { kind: "rate_limited"; retryAfterMs: number }
   | { kind: "quota_exceeded" }
   | { kind: "network" }
+  | { kind: "timeout" }
   | { kind: "unavailable" }
   | { kind: "bad_response" }
   | { kind: "playback_unavailable" };

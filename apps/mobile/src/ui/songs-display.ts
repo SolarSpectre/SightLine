@@ -19,6 +19,8 @@ export function spotifyFailureMessage(failure: SpotifyFailure): string | null {
       return "Spotify's limit for this app is used up. Try again later.";
     case "network":
       return "You're offline. Check your connection and try again.";
+    case "timeout":
+      return "Spotify took too long to answer. Try again.";
     case "unavailable":
       return "Spotify is having trouble. Try again in a moment.";
     case "bad_response":

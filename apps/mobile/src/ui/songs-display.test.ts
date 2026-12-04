@@ -21,6 +21,12 @@ describe("spotifyFailureMessage", () => {
   it("does not suggest waiting a few seconds when the quota is used up", () => {
     expect(spotifyFailureMessage({ kind: "quota_exceeded" })).toMatch(/later/);
   });
+
+  it("says Spotify took too long when a request times out", () => {
+    expect(spotifyFailureMessage({ kind: "timeout" })).toBe(
+      "Spotify took too long to answer. Try again.",
+    );
+  });
 });
 
 describe("songProgressLabel", () => {
