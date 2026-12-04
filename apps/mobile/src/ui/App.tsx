@@ -8,6 +8,10 @@ import {
   markOnboardingComplete,
 } from "../application";
 import { createExpoSyncStore } from "../application/create-expo-sync-store";
+import {
+  createWebSyncStore,
+  isWebPlatform,
+} from "../application/create-web-sync-store";
 import type { Instrument, PracticeMode, PracticeSession } from "../domain";
 import type { SyncStore } from "../ports";
 import { initialPhase, type AppPhase } from "./phase";
@@ -22,6 +26,9 @@ import { colors } from "./theme";
 const FEEDBACK_MS = 900;
 
 function openAppSyncStore(): SyncStore {
+  if (isWebPlatform()) {
+    return createWebSyncStore();
+  }
   try {
     return createExpoSyncStore();
   } catch {
