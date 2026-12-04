@@ -1,0 +1,20 @@
+{
+  "name": "sightline",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sightline — Android music theory practice with a sight-reading focus",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "mobile": "npm run start --workspace=@sightline/mobile",
+    "typecheck": "npm run typecheck --workspace=@sightline/mobile",
+    "lint": "npm run lint --workspace=@sightline/mobile",
+    "test": "npm run test --workspace=@sightline/mobile"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}

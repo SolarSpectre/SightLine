@@ -13,16 +13,37 @@ Android-first music theory practice app with a **sight-reading** daily loop for 
 - SQLite (`expo-sqlite`) for local-first cache and outbox
 - Staff rendering via SVG / Skia (later)
 
-Monorepo layout (coming next):
+## Monorepo layout
 
 ```
 apps/mobile/          # Expo app
-  src/domain/         # pure types + helpers
-  src/ports/          # interfaces
-  src/adapters/       # SQLite, Spotify, input stubs
-  src/application/    # PracticeEngine wiring
+  src/domain/         # pure types + helpers (elo, scoring, motivation)
+  src/ports/          # interfaces (PracticeEngine, SpotifyPort, …)
+  src/adapters/       # SQLite, Spotify, input stubs (not yet)
+  src/application/    # PracticeEngine wiring (not yet)
   src/ui/             # screens only
-packages/notation/    # staff render helpers
+  content/            # static lesson/drill packs (not yet)
+packages/notation/    # staff render helpers (placeholder)
+```
+
+### Develop
+
+```bash
+cd apps/mobile
+npm install
+npm run typecheck
+npm run lint
+npm run test
+npm start
+```
+
+From the repo root (npm workspaces):
+
+```bash
+npm install
+npm test
+npm run typecheck
+npm run lint
 ```
 
 ## Spotify limits (honest)
