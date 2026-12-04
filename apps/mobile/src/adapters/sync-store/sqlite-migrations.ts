@@ -50,6 +50,16 @@ export class SchemaTooNewError extends Error {
   }
 }
 
+/** `PRAGMA user_version` is negative or not an integer. */
+export class SchemaCorruptError extends Error {
+  constructor(readonly databaseVersion: number) {
+    super(
+      `sync database has corrupt schema version ${databaseVersion}; expected an integer >= 0`,
+    );
+    this.name = "SchemaCorruptError";
+  }
+}
+
 export function schemaVersion(db: SqliteDatabase): number {
   const rows = db.getAllSync<{ user_version: number }>(
     "PRAGMA user_version",
@@ -68,14 +78,18 @@ export function migrate(
   migrations: readonly Migration[],
 ): void {
   const current = schemaVersion(db);
+  if (!Number.isInteger(current) || current < 0) {
+    throw new SchemaCorruptError(current);
+  }
   if (current > migrations.length) {
     throw new SchemaTooNewError(current, migrations.length);
   }
-  migrations.slice(current).forEach((migration, offset) => {
-    const version = current + offset + 1;
+  for (let index = current; index < migrations.length; index += 1) {
+    const migration = migrations[index]!;
+    const version = index + 1;
     db.withTransactionSync(() => {
       migration(db);
       db.execSync(`PRAGMA user_version = ${version}`);
     });
-  });
+  }
 }

@@ -1,11 +1,15 @@
-import type { PracticeEvent } from "../../domain";
+import { clonePracticeEvent, type PracticeEvent } from "../../domain";
 import type {
   OutboxEntry,
   SyncStorage,
   SyncStore,
   SyncTransport,
 } from "../../ports";
-import { isPracticeEvent, matchesCacheSchema } from "./persisted-shapes";
+import {
+  isKnownCacheKey,
+  isPracticeEvent,
+  matchesCacheSchema,
+} from "./persisted-shapes";
 
 export type CorruptReason = "invalid_json" | "invalid_shape";
 
@@ -69,19 +73,50 @@ export class StorageSyncStore implements SyncStore {
   }
 
   cacheSet<T>(key: string, value: T): void {
-    const text = JSON.stringify(value);
+    let text: string | undefined;
+    try {
+      text = JSON.stringify(value);
+    } catch {
+      throw new TypeError(`cacheSet("${key}") needs a JSON-serializable value`);
+    }
     if (text === undefined) {
       throw new TypeError(`cacheSet("${key}") needs a JSON-serializable value`);
     }
+    // JSON.stringify turns NaN / Infinity / invalid Date / toJSON→null into null.
+    if (text === "null" && value !== null) {
+      throw new TypeError(
+        `cacheSet("${key}"): value is not JSON-serializable without loss`,
+      );
+    }
     const roundTripped: unknown = JSON.parse(text);
-    if (roundTripped !== null && !matchesCacheSchema(key, roundTripped)) {
+    if (roundTripped === null) {
+      if (isKnownCacheKey(key)) {
+        throw new TypeError(`cacheSet("${key}"): value failed shape check`);
+      }
+      this.storage.writeCache(key, text);
+      return;
+    }
+    if (!matchesCacheSchema(key, roundTripped)) {
       throw new TypeError(`cacheSet("${key}"): value failed shape check`);
     }
     this.storage.writeCache(key, text);
   }
 
   enqueue(event: PracticeEvent): void {
-    this.storage.appendOutbox(JSON.stringify(event));
+    let text: string | undefined;
+    try {
+      text = JSON.stringify(event);
+    } catch {
+      throw new TypeError("enqueue: event is not JSON-serializable");
+    }
+    if (text === undefined) {
+      throw new TypeError("enqueue: event is not JSON-serializable");
+    }
+    const roundTripped: unknown = JSON.parse(text);
+    if (!isPracticeEvent(roundTripped)) {
+      throw new TypeError("enqueue: event failed PracticeEvent shape check");
+    }
+    this.storage.appendOutbox(text);
   }
 
   /**
@@ -104,7 +139,10 @@ export class StorageSyncStore implements SyncStore {
     for (const row of rows) {
       const parsed = parseJson(row.payload);
       if (parsed.ok && isPracticeEvent(parsed.value)) {
-        batch.push({ eventId: row.eventId, event: parsed.value });
+        batch.push({
+          eventId: row.eventId,
+          event: clonePracticeEvent(parsed.value),
+        });
         continue;
       }
       const reason: CorruptReason = parsed.ok
@@ -119,8 +157,16 @@ export class StorageSyncStore implements SyncStore {
       return [];
     }
 
-    await this.transport.push(batch);
+    const outbound = Object.freeze(
+      batch.map((entry) =>
+        Object.freeze({
+          eventId: entry.eventId,
+          event: entry.event,
+        }),
+      ),
+    );
+    await this.transport.push(outbound);
     this.storage.ackOutboxThrough(last.seq);
-    return batch.map((entry) => entry.event);
+    return outbound.map((entry) => clonePracticeEvent(entry.event));
   }
 }

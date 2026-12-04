@@ -1,10 +1,17 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { MotivationState } from "../../domain";
 import { InMemorySyncTransport } from "./in-memory-sync-transport";
 import {
   MIGRATIONS,
   SHIPPED_V1_SQL,
+  SchemaCorruptError,
   SchemaTooNewError,
+  migrate,
   schemaVersion,
   type Migration,
   type SqliteDatabase,
@@ -15,11 +22,28 @@ import {
   attemptRecorded,
   createSqliteFile,
   sessionStarted,
+  songProgressed,
   sqliteAvailable,
 } from "./test-support";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+
+/** Independent pin of v1 DDL. Editing SHIPPED_V1_SQL alone fails this equality. */
+const PINNED_V1_SQL = `
+      CREATE TABLE cache (
+        key TEXT PRIMARY KEY NOT NULL,
+        value TEXT NOT NULL
+      );
+      CREATE TABLE outbox (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_id TEXT NOT NULL UNIQUE DEFAULT (lower(hex(randomblob(16)))),
+        payload TEXT NOT NULL
+      );
+      CREATE TABLE outbox_quarantine (
+        seq INTEGER PRIMARY KEY NOT NULL,
+        event_id TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        reason TEXT NOT NULL
+      );
+    `;
 
 const motivation: MotivationState = {
   daily: {
@@ -71,17 +95,20 @@ describe.skipIf(!sqliteAvailable)("SQLite sync storage migrations", () => {
     store.enqueue(attemptRecorded);
   }
 
-  it("pins the shipped v1 DDL so edits to MIGRATIONS[0] fail this suite", () => {
-    expect(SHIPPED_V1_SQL).toContain("CREATE TABLE cache");
-    expect(SHIPPED_V1_SQL).toContain("CREATE TABLE outbox");
-    expect(SHIPPED_V1_SQL).toContain("CREATE TABLE outbox_quarantine");
-    expect(SHIPPED_V1_SQL).toContain("randomblob(16)");
-    const source = readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), "sqlite-migrations.ts"),
-      "utf8",
-    );
-    expect(source).toContain(SHIPPED_V1_SQL);
+  it("pins the shipped v1 DDL so edits to SHIPPED_V1_SQL fail this suite", () => {
+    expect(SHIPPED_V1_SQL).toBe(PINNED_V1_SQL);
+    expect(PINNED_V1_SQL).toContain("UNIQUE DEFAULT (lower(hex(randomblob(16))))");
     expect(MIGRATIONS).toHaveLength(1);
+  });
+
+  it("rejects a negative user_version without mutating the database", () => {
+    const db = file.open();
+    db.execSync("PRAGMA user_version = -1");
+    expect(() => migrate(db, MIGRATIONS)).toThrow(SchemaCorruptError);
+    expect(schemaVersion(db)).toBe(-1);
+    expect(tableExists(db, "cache")).toBe(false);
+    expect(() => new SqliteSyncStorage(db)).toThrow(SchemaCorruptError);
+    expect(tableExists(db, "cache")).toBe(false);
   });
 
   it("brings an empty database to the latest schema version", () => {
@@ -178,5 +205,76 @@ describe.skipIf(!sqliteAvailable)("SQLite sync storage migrations", () => {
       sessionStarted,
       attemptRecorded,
     ]);
+  });
+
+  it("rolls back a mid-quarantine crash so the next drain still delivers", () => {
+    const directory = mkdtempSync(join(tmpdir(), "sightline-quarantine-"));
+    const dbPath = join(directory, "sync.db");
+    const outPath = join(directory, "out.json");
+    const childPath = join(
+      dirname(fileURLToPath(import.meta.url)),
+      "crash-child.ts",
+    );
+
+    const viteNode = join(
+      dirname(fileURLToPath(import.meta.url)),
+      "../../../../../node_modules/vite-node/vite-node.mjs",
+    );
+    const crash = spawnSync(
+      process.execPath,
+      [viteNode, childPath, "crash-mid-quarantine", dbPath, outPath],
+      { encoding: "utf8", cwd: join(dirname(fileURLToPath(import.meta.url)), "../../..") },
+    );
+    expect(crash.signal === "SIGKILL" || crash.status !== 0).toBe(true);
+
+    const drain = spawnSync(
+      process.execPath,
+      [viteNode, childPath, "drain", dbPath, outPath],
+      { encoding: "utf8", cwd: join(dirname(fileURLToPath(import.meta.url)), "../../..") },
+    );
+    expect(drain.status).toBe(0);
+    const result = JSON.parse(readFileSync(outPath, "utf8")) as {
+      types: string[];
+      pendingAfter: number;
+      quarantined: { reason: string }[];
+    };
+    expect(result.types).toEqual(["session_started", "song_progressed"]);
+    expect(result.pendingAfter).toBe(0);
+    expect(result.quarantined).toHaveLength(1);
+    expect(result.quarantined[0]?.reason).toBe("invalid_json");
+
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  it("fails open when quarantine is not transactional (mutant smoke)", () => {
+    const db = file.open();
+    const storage = new SqliteSyncStorage(db);
+    const store = storeOver(storage);
+    store.enqueue(sessionStarted);
+    storage.appendOutbox("{not json");
+    store.enqueue(songProgressed);
+
+    const source = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "sqlite-sync-storage.ts"),
+      "utf8",
+    );
+    expect(source).toMatch(
+      /quarantineOutbox[\s\S]*withTransactionSync[\s\S]*INSERT INTO outbox_quarantine[\s\S]*DELETE FROM outbox/,
+    );
+
+    // Without the transaction wrapper, a crash between INSERT and DELETE leaves
+    // the same seq in both tables. Simulate that residue and prove drain breaks.
+    db.execSync("BEGIN");
+    db.runSync(
+      `INSERT INTO outbox_quarantine (seq, event_id, payload, reason)
+       SELECT seq, event_id, payload, 'invalid_json' FROM outbox WHERE payload = ?`,
+      ["{not json"],
+    );
+    // Leave the corrupt row in outbox too (as a non-transactional crash would).
+    db.execSync("COMMIT");
+
+    expect(() => storage.quarantineOutbox(2, "invalid_json")).toThrow(
+      /UNIQUE constraint failed: outbox_quarantine\.seq/,
+    );
   });
 });

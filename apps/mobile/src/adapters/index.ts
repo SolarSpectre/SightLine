@@ -30,7 +30,10 @@ export {
   type StorageSyncStoreOptions,
 } from "./sync-store/storage-sync-store";
 export { SqliteSyncStorage } from "./sync-store/sqlite-sync-storage";
-export { SchemaTooNewError } from "./sync-store/sqlite-migrations";
+export {
+  SchemaCorruptError,
+  SchemaTooNewError,
+} from "./sync-store/sqlite-migrations";
 export type {
   SyncCacheKey,
   SyncCacheSchema,

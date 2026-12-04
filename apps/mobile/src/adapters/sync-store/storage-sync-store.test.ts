@@ -410,11 +410,21 @@ for (const kind of STORAGE_KINDS) {
         );
 
         it("reads a cached null as a miss without calling it corrupt", () => {
-          const { store, corrupt } = launch();
-          store.cacheSet("learnerProfile", null);
+          const { storage, store, corrupt } = launch();
+          storage.writeCache("learnerProfile", "null");
 
           expect(store.cacheGet("learnerProfile")).toBeNull();
           expect(corrupt).toEqual([]);
+        });
+
+        it("refuses cacheSet(null) for a known key and keeps the prior value", () => {
+          const { store } = launch();
+          store.cacheSet("learnerProfile", learnerProfile);
+
+          expect(() => store.cacheSet("learnerProfile", null)).toThrow(
+            TypeError,
+          );
+          expect(store.cacheGet("learnerProfile")).toEqual(learnerProfile);
         });
 
         it("quarantines corrupt events and still delivers the valid ones in order", async () => {

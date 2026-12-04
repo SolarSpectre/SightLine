@@ -37,6 +37,18 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+function isNonNegativeNumber(value: unknown): value is number {
+  return isFiniteNumber(value) && value >= 0;
+}
+
+function isPositiveNumber(value: unknown): value is number {
+  return isFiniteNumber(value) && value > 0;
+}
+
+function isUnitInterval(value: unknown): value is number {
+  return isFiniteNumber(value) && value >= 0 && value <= 1;
+}
+
 function isOptional<T>(
   value: unknown,
   guard: (value: unknown) => value is T,
@@ -60,8 +72,54 @@ function hasOwnKey<T extends object>(
   );
 }
 
-function isISODateTime(value: unknown): value is ISODateTime {
-  return typeof value === "string" && !Number.isNaN(Date.parse(value));
+const ISO_DATE_TIME =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/;
+
+const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function isValidYmd(y: number, m: number, d: number): boolean {
+  if (m < 1 || m > 12 || d < 1 || d > 31) {
+    return false;
+  }
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+}
+
+/** Strict ISO-8601 datetime (matches `Date.prototype.toISOString` forms). */
+export function isISODateTime(value: unknown): value is ISODateTime {
+  if (typeof value !== "string") {
+    return false;
+  }
+  const match = ISO_DATE_TIME.exec(value);
+  if (!match) {
+    return false;
+  }
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  const hh = Number(match[4]);
+  const mm = Number(match[5]);
+  const ss = Number(match[6]);
+  if (!isValidYmd(y, m, d) || hh > 23 || mm > 59 || ss > 59) {
+    return false;
+  }
+  return !Number.isNaN(Date.parse(value));
+}
+
+/** Calendar day as YYYY-MM-DD. */
+export function isCalendarDate(value: unknown): value is string {
+  if (typeof value !== "string") {
+    return false;
+  }
+  const match = CALENDAR_DATE.exec(value);
+  if (!match) {
+    return false;
+  }
+  return isValidYmd(Number(match[1]), Number(match[2]), Number(match[3]));
 }
 
 const INSTRUMENTS: Record<Instrument, true> = { piano: true, voice: true };
@@ -129,8 +187,7 @@ const PRACTICE_EVENT_CHECKS: {
   session_completed: (raw) =>
     isString(raw.sessionId) &&
     isISODateTime(raw.at) &&
-    isFiniteNumber(raw.minutes) &&
-    raw.minutes >= 0,
+    isNonNegativeNumber(raw.minutes),
   song_progressed: (raw) =>
     isString(raw.songTargetId) &&
     isFiniteNumber(raw.delta) &&
@@ -161,8 +218,7 @@ function isLearnerSnapshot(raw: unknown): raw is LearnerSnapshot {
     isString(raw.userId) &&
     hasOwnKey(INSTRUMENTS, raw.instrument) &&
     isArrayOf(raw.estimates, isSkillEstimate) &&
-    isFiniteNumber(raw.dailyGoalMinutes) &&
-    raw.dailyGoalMinutes > 0
+    isPositiveNumber(raw.dailyGoalMinutes)
   );
 }
 
@@ -173,16 +229,16 @@ function isMotivationState(raw: unknown): raw is MotivationState {
   const { daily, streak, songCompletion } = raw;
   return (
     isRecord(daily) &&
-    isString(daily.date) &&
-    isFiniteNumber(daily.goalMinutes) &&
-    isFiniteNumber(daily.completedMinutes) &&
+    isCalendarDate(daily.date) &&
+    isPositiveNumber(daily.goalMinutes) &&
+    isNonNegativeNumber(daily.completedMinutes) &&
     typeof daily.met === "boolean" &&
     isRecord(streak) &&
-    isFiniteNumber(streak.current) &&
-    isFiniteNumber(streak.best) &&
-    (streak.lastMetDate === null || isString(streak.lastMetDate)) &&
+    isNonNegativeNumber(streak.current) &&
+    isNonNegativeNumber(streak.best) &&
+    (streak.lastMetDate === null || isCalendarDate(streak.lastMetDate)) &&
     isRecord(songCompletion) &&
-    Object.values(songCompletion).every(isFiniteNumber)
+    Object.values(songCompletion).every(isUnitInterval)
   );
 }
 
@@ -193,11 +249,11 @@ function isSongTarget(raw: unknown): raw is SongTarget {
     isString(raw.title) &&
     isArrayOf(raw.artists, isString) &&
     isOptional(raw.imageUrl, isString) &&
-    isFiniteNumber(raw.durationMs) &&
+    isNonNegativeNumber(raw.durationMs) &&
     hasOwnKey(SONG_SOURCES, raw.source) &&
     isOptional(raw.playlistId, isString) &&
     hasOwnKey(PRACTICE_STATUSES, raw.practiceStatus) &&
-    isFiniteNumber(raw.completionRatio)
+    isUnitInterval(raw.completionRatio)
   );
 }
 
@@ -219,6 +275,10 @@ const CACHE_GUARDS: {
   motivation: isMotivationState,
   songTargets: (raw): raw is SongTarget[] => isArrayOf(raw, isSongTarget),
 };
+
+export function isKnownCacheKey(key: string): key is SyncCacheKey {
+  return hasOwnKey(CACHE_GUARDS, key);
+}
 
 /** True when `raw` matches the declared shape for a known SyncCacheKey. */
 export function matchesCacheSchema(key: string, raw: unknown): boolean {
