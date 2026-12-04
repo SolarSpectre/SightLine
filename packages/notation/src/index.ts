@@ -1,12 +1,23 @@
-/**
- * Placeholder for staff render + NotationSnippet helpers.
- * Keep this package pure; no React Native imports here.
- * Full NotationSnippet types live in apps/mobile/src/domain until this package grows.
- */
-
-export function beatsToMs(beats: number, tempoBpm: number): number {
-  if (tempoBpm <= 0) {
-    throw new Error("tempoBpm must be positive");
-  }
-  return (beats * 60_000) / tempoBpm;
-}
+export { beatsToMs } from "./tempo";
+export {
+  layoutStaff,
+  staffStepToY,
+} from "./layout";
+export {
+  midiToDiatonicDegree,
+  midiToStaffStep,
+  ledgerStepsFor,
+  midiToPitchName,
+} from "./pitch";
+export { StaffView } from "./StaffView";
+export type { StaffViewProps } from "./StaffView";
+export type {
+  Clef,
+  NotationEvent,
+  NotationSnippet,
+  Point,
+  StaffLine,
+  LaidOutNote,
+  StaffLayout,
+  LayoutOptions,
+} from "./types";
