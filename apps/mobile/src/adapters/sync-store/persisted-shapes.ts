@@ -248,7 +248,9 @@ function isMotivationState(raw: unknown): raw is MotivationState {
   );
 }
 
-function isSongKey(raw: unknown): boolean {
+function isSongKey(
+  raw: unknown,
+): raw is { pitchClass: number; mode: "major" | "minor" } {
   return (
     isRecord(raw) &&
     isFiniteNumber(raw.pitchClass) &&

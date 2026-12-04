@@ -72,4 +72,55 @@ describe("createAppServices persistence", () => {
     expect(second.ledger.streak()).toEqual(first.ledger.streak());
     expect(storage.pendingOutbox().length).toBe(pendingBefore);
   });
+
+  it("rehydrates imported songs and song progress across a DI restart", async () => {
+    const storage = new InMemorySyncStorage();
+    const transport = new StubSyncTransport();
+    const syncStore = new StorageSyncStore({ storage, transport });
+
+    const first = createAppServices({
+      syncStore,
+      today: "2026-12-04",
+    });
+    await first.spotify.port.authorize();
+    const browsed = await first.importTargets.browse({ kind: "liked" });
+    const [target] = first.importTargets.importPicked(browsed, [
+      browsed.tracks[0]!.spotifyTrackId,
+    ]);
+    const songTargetId = target!.spotifyTrackId;
+
+    await first.engine.startSession({
+      instrument: "piano",
+      mode: "song_linked",
+      songTargetId,
+      minutes: 1,
+    });
+    while (
+      first.engine.current() &&
+      first.engine.current()!.index < first.engine.current()!.planned.length
+    ) {
+      const cur = first.engine.current()!;
+      await first.engine.submitAttempt({
+        drillId: cur.planned[cur.index]!.drillId,
+        result: "hit",
+        raw: { kind: "manual", choice: "hit" },
+      });
+    }
+    await first.engine.endSession();
+
+    expect(first.songs.get(songTargetId)?.completionRatio).toBeGreaterThan(0);
+
+    const second = createAppServices({
+      syncStore: new StorageSyncStore({ storage, transport }),
+      today: "2026-12-04",
+    });
+
+    expect(second.songs.list().map((t) => t.spotifyTrackId)).toEqual([
+      songTargetId,
+    ]);
+    expect(second.songs.get(songTargetId)?.completionRatio).toBe(
+      first.songs.get(songTargetId)?.completionRatio,
+    );
+    expect(second.songs.get(songTargetId)?.title).toBe(target!.title);
+  });
 });

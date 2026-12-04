@@ -1,5 +1,6 @@
 import { createExpoSpotifyPort } from "../adapters/spotify/expo-spotify";
-import { bootAppServices, type AppServices } from "./boot-app-services";
+import type { AppServices } from "./create-app-services";
+import { bootAppServices } from "./boot-app-services";
 import { openAppSyncStore } from "./open-app-sync-store";
 import { selectSpotifyPort } from "./select-spotify-port";
 

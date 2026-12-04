@@ -48,20 +48,23 @@ describe("createImportTargets", () => {
       second!.spotifyTrackId,
     ]);
     expect(songs.list()).toEqual(imported);
-    expect(imported.every((t) => t.source.kind === "liked")).toBe(true);
+    expect(imported.every((t) => t.source === "liked")).toBe(true);
   });
 
   it("stores a playlist import with its playlist id", async () => {
     const { songs, importTargets } = await setup();
     const source = {
-      kind: "playlist",
+      kind: "playlist" as const,
       playlistId: choirSet!.playlist.playlistId,
-    } as const;
+    };
     const browsed = await importTargets.browse(source);
 
     importTargets.importPicked(browsed, [browsed.tracks[0]!.spotifyTrackId]);
 
-    expect(songs.list()[0]?.source).toEqual(source);
+    expect(songs.list()[0]).toMatchObject({
+      source: "playlist",
+      playlistId: choirSet!.playlist.playlistId,
+    });
   });
 
   it("passes the port's SpotifyError through and stores nothing", async () => {
