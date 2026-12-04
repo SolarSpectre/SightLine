@@ -232,7 +232,7 @@ export class InMemoryPracticeEngine implements PracticeEngine {
       at: endedAt,
       minutes,
     };
-    const { songTargetId, attempts } = this.session;
+    const { songTargetId, attempts, planned } = this.session;
 
     // Clear before external callbacks so a throwing onEvent cannot leave the
     // session active or allow a duplicate completion on retry. Callers that
@@ -243,7 +243,7 @@ export class InMemoryPracticeEngine implements PracticeEngine {
       this.emit({
         type: "song_progressed",
         songTargetId,
-        delta: songProgressDelta(attempts),
+        delta: songProgressDelta(attempts, planned.length),
         at: endedAt,
       });
     }

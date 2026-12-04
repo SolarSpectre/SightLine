@@ -68,7 +68,7 @@ export function createWebApiSpotifyPort(
       seenUrls.size < MAX_PAGES &&
       !seenUrls.has(url)
     ) {
-      if (!url.startsWith(`${SPOTIFY_API_BASE}/`)) {
+      if (!isSpotifyApiUrl(url)) {
         throw new SpotifyError({ kind: "bad_response" });
       }
       seenUrls.add(url);
@@ -132,4 +132,18 @@ export function createWebApiSpotifyPort(
     pause: () => playback.pause(),
     isPlaybackAvailable: () => playback.isPlaybackAvailable(),
   };
+}
+
+/** Accepts `/v1/...` with or without a trailing slash on the origin check. */
+export function isSpotifyApiUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return (
+      parsed.protocol === "https:" &&
+      parsed.hostname === "api.spotify.com" &&
+      (parsed.pathname === "/v1" || parsed.pathname.startsWith("/v1/"))
+    );
+  } catch {
+    return false;
+  }
 }

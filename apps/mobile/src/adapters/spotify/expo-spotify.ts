@@ -22,7 +22,12 @@ export function createExpoSpotifyPort(config: {
   redirectUri?: string;
 }): SpotifyPort {
   // Closes the consent popup on web when this page is the redirect target.
-  WebBrowser.maybeCompleteAuthSession();
+  // A stale auth handle with no parent window must not crash app mount.
+  try {
+    WebBrowser.maybeCompleteAuthSession();
+  } catch {
+    // Swallow ERR_WEB_BROWSER_REDIRECT and similar completion noise.
+  }
   const isWeb = Platform.OS === "web";
   return createWebApiSpotifyPort({
     clientId: config.clientId,
@@ -45,14 +50,25 @@ export function createExpoSpotifyPort(config: {
 }
 
 const expoPkceCrypto: PkceCrypto = {
-  randomBytes: (length) => Crypto.getRandomBytesAsync(length),
-  sha256: async (input) =>
-    new Uint8Array(
-      await Crypto.digest(
-        Crypto.CryptoDigestAlgorithm.SHA256,
-        new TextEncoder().encode(input),
-      ),
-    ),
+  randomBytes: async (length) => {
+    try {
+      return await Crypto.getRandomBytesAsync(length);
+    } catch (cause) {
+      throw new SpotifyError({ kind: "unavailable" }, { cause });
+    }
+  },
+  sha256: async (input) => {
+    try {
+      return new Uint8Array(
+        await Crypto.digest(
+          Crypto.CryptoDigestAlgorithm.SHA256,
+          new TextEncoder().encode(input),
+        ),
+      );
+    } catch (cause) {
+      throw new SpotifyError({ kind: "unavailable" }, { cause });
+    }
+  },
 };
 
 const expoAuthBrowser: AuthBrowser = {
@@ -72,17 +88,29 @@ const expoAuthBrowser: AuthBrowser = {
 /** Loads expo-secure-store on first use, so the module is never evaluated in demo mode or on web. */
 class SecureStoreTokenStore implements TokenStore {
   async load(): Promise<SpotifyTokens | null> {
-    const SecureStore = await import("expo-secure-store");
-    return parseStoredTokens(await SecureStore.getItemAsync(TOKEN_KEY));
+    try {
+      const SecureStore = await import("expo-secure-store");
+      return parseStoredTokens(await SecureStore.getItemAsync(TOKEN_KEY));
+    } catch (cause) {
+      throw new SpotifyError({ kind: "unavailable" }, { cause });
+    }
   }
 
   async save(tokens: SpotifyTokens): Promise<void> {
-    const SecureStore = await import("expo-secure-store");
-    await SecureStore.setItemAsync(TOKEN_KEY, JSON.stringify(tokens));
+    try {
+      const SecureStore = await import("expo-secure-store");
+      await SecureStore.setItemAsync(TOKEN_KEY, JSON.stringify(tokens));
+    } catch (cause) {
+      throw new SpotifyError({ kind: "unavailable" }, { cause });
+    }
   }
 
   async clear(): Promise<void> {
-    const SecureStore = await import("expo-secure-store");
-    await SecureStore.deleteItemAsync(TOKEN_KEY);
+    try {
+      const SecureStore = await import("expo-secure-store");
+      await SecureStore.deleteItemAsync(TOKEN_KEY);
+    } catch (cause) {
+      throw new SpotifyError({ kind: "unavailable" }, { cause });
+    }
   }
 }

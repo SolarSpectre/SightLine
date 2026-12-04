@@ -14,7 +14,6 @@ import type {
   ImportTargets,
 } from "../../application";
 import {
-  isSpotifyError,
   type SongSource,
   type SongTarget,
   type SpotifyPlaylistMeta,
@@ -25,8 +24,12 @@ import { ProgressBar } from "../components/ProgressBar";
 import {
   keyTempoLabel,
   songProgressLabel,
-  spotifyFailureMessage,
 } from "../songs-display";
+import {
+  connectionAfterLibraryError,
+  songsFailureNotice,
+  type SongsNotice,
+} from "../songs-load-failure";
 import { colors, space } from "../theme";
 
 type Props = {
@@ -41,6 +44,8 @@ type Connection =
   | { kind: "disconnected" }
   | { kind: "connecting" }
   | { kind: "loading" }
+  /** Authorized, but the first library load failed — Retry reloads. */
+  | { kind: "failed" }
   | { kind: "connected"; playlists: SpotifyPlaylistMeta[] };
 
 type Browse =
@@ -48,7 +53,7 @@ type Browse =
   | { kind: "loading"; source: SongSource }
   | { kind: "ready"; browsed: BrowsedTracks; picked: ReadonlySet<string> };
 
-type Notice = { tone: "error" | "info"; text: string };
+type Notice = SongsNotice;
 
 export function SongsScreen({ services, busy, onPractice, onBack }: Props) {
   const { spotify, songs, importTargets } = services;
@@ -78,7 +83,7 @@ export function SongsScreen({ services, busy, onPractice, onBack }: Props) {
       (error: unknown) => {
         if (active) {
           setConnection({ kind: "disconnected" });
-          setNotice(failureNotice(error).notice);
+          setNotice(songsFailureNotice(error).notice);
         }
       },
     );
@@ -101,12 +106,9 @@ export function SongsScreen({ services, busy, onPractice, onBack }: Props) {
       },
       (error: unknown) => {
         if (active) {
-          const { signedOut, notice: failure } = failureNotice(error);
-          setConnection(
-            signedOut
-              ? { kind: "disconnected" }
-              : { kind: "connected", playlists: [] },
-          );
+          const { notice: failure } = songsFailureNotice(error);
+          setConnection({ kind: connectionAfterLibraryError(error) });
+          setBrowse({ kind: "idle" });
           setNotice(failure);
         }
       },
@@ -117,12 +119,17 @@ export function SongsScreen({ services, busy, onPractice, onBack }: Props) {
   }, [connection.kind, port, importTargets]);
 
   function showFailure(error: unknown) {
-    const { signedOut, notice: failure } = failureNotice(error);
+    const { signedOut, notice: failure } = songsFailureNotice(error);
     if (signedOut) {
       setConnection({ kind: "disconnected" });
       setBrowse({ kind: "idle" });
     }
     setNotice(failure);
+  }
+
+  function retryLibrary() {
+    setNotice(null);
+    setConnection({ kind: "loading" });
   }
 
   async function connect() {
@@ -142,9 +149,12 @@ export function SongsScreen({ services, busy, onPractice, onBack }: Props) {
     setNotice(null);
     try {
       await port.disconnect();
-    } finally {
       setConnection({ kind: "disconnected" });
       setBrowse({ kind: "idle" });
+    } catch (error) {
+      setConnection({ kind: "disconnected" });
+      setBrowse({ kind: "idle" });
+      showFailure(error);
     }
   }
 
@@ -289,6 +299,33 @@ export function SongsScreen({ services, busy, onPractice, onBack }: Props) {
         </View>
       ) : null}
 
+      {connection.kind === "failed" ? (
+        <View style={styles.connectBox}>
+          <Text style={styles.muted}>
+            Could not load your library. Check the connection and try again.
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Retry loading library"
+            onPress={retryLibrary}
+            style={({ pressed }) => [styles.cta, pressed && styles.pressed]}
+          >
+            <Text style={styles.ctaText}>Retry</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              void disconnect();
+            }}
+            style={styles.link}
+          >
+            <Text style={styles.linkText}>
+              {isDemo ? "Close demo library" : "Disconnect Spotify"}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+
       {connection.kind === "connected" ? (
         <View style={styles.library}>
           <ScrollView
@@ -387,20 +424,6 @@ async function loadLibrary(port: SpotifyPort, importTargets: ImportTargets) {
     importTargets.browse({ kind: "liked" }),
   ]);
   return { playlists, liked };
-}
-
-function failureNotice(error: unknown): {
-  signedOut: boolean;
-  notice: Notice | null;
-} {
-  if (!isSpotifyError(error)) {
-    throw error;
-  }
-  const text = spotifyFailureMessage(error.failure);
-  return {
-    signedOut: error.failure.kind === "not_authorized",
-    notice: text ? { tone: "error", text } : null,
-  };
 }
 
 function isSelected(browse: Browse, source: SongSource): boolean {

@@ -5,7 +5,36 @@ import {
   clampRatio,
   consecutiveDay,
   initialMotivationState,
+  songProgressDelta,
+  SONG_PROGRESS_PER_SESSION,
 } from "./motivation";
+
+describe("songProgressDelta", () => {
+  it("scales by planned length so one hit then Exit is not a full quarter", () => {
+    const earlyExit = songProgressDelta([{ result: "hit" }], 4);
+    expect(earlyExit).toBe(SONG_PROGRESS_PER_SESSION * (1 / 4));
+    expect(earlyExit).toBeLessThan(SONG_PROGRESS_PER_SESSION);
+  });
+
+  it("keeps quitting after one hit from beating finishing with a miss", () => {
+    const quitAfterHit = songProgressDelta([{ result: "hit" }], 3);
+    const finishWithMiss = songProgressDelta(
+      [{ result: "hit" }, { result: "hit" }, { result: "miss" }],
+      3,
+    );
+    expect(quitAfterHit).toBeLessThan(finishWithMiss);
+    expect(finishWithMiss).toBeCloseTo(SONG_PROGRESS_PER_SESSION * (2 / 3), 10);
+  });
+
+  it("still awards a full quarter for an all-hit planned session", () => {
+    expect(
+      songProgressDelta(
+        [{ result: "hit" }, { result: "hit" }, { result: "hit" }, { result: "hit" }],
+        4,
+      ),
+    ).toBe(SONG_PROGRESS_PER_SESSION);
+  });
+});
 
 describe("clampRatio", () => {
   it("clamps into 0..1", () => {

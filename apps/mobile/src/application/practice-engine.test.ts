@@ -484,6 +484,67 @@ describe("InMemoryPracticeEngine", () => {
     expect(progressed).toMatchObject({ delta: 0.25 * (1.5 / 4) });
   });
 
+  it("credits early Exit against the planned length, not answered count alone", async () => {
+    const { engine, events } = createEngine("voice");
+    await engine.startSession({
+      instrument: "voice",
+      mode: "song_linked",
+      songTargetId: "track-1",
+      minutes: 4,
+    });
+    const planned = engine.current()!.planned.length;
+    expect(planned).toBe(4);
+    await engine.submitAttempt({
+      drillId: engine.current()!.planned[0]!.drillId,
+      result: "hit",
+    });
+    await engine.endSession();
+
+    const progressed = events.find((e) => e.type === "song_progressed");
+    expect(progressed).toMatchObject({ delta: 0.25 * (1 / planned) });
+    expect(progressed).not.toMatchObject({ delta: 0.25 });
+  });
+
+  it("pays less for quitting after one hit than finishing the plan with a miss", async () => {
+    async function run(
+      results: ("hit" | "miss")[],
+      plannedMinutes: number,
+    ) {
+      const { engine, events, advance } = createEngine("voice");
+      await engine.startSession({
+        instrument: "voice",
+        mode: "song_linked",
+        songTargetId: "track-1",
+        minutes: plannedMinutes,
+      });
+      expect(engine.current()!.planned.length).toBe(plannedMinutes);
+      for (const result of results) {
+        const current = engine.current()!;
+        await engine.submitAttempt({
+          drillId: current.planned[current.index]!.drillId,
+          result,
+        });
+      }
+      advance(60_000);
+      await engine.endSession();
+      return events.find((e) => e.type === "song_progressed");
+    }
+
+    const quitDelta = await run(["hit"], 3);
+    const finishDelta = await run(["hit", "hit", "miss"], 3);
+    expect(quitDelta).toMatchObject({ type: "song_progressed", delta: 0.25 / 3 });
+    expect(finishDelta).toMatchObject({
+      type: "song_progressed",
+      delta: 0.25 * (2 / 3),
+    });
+    if (
+      quitDelta?.type === "song_progressed" &&
+      finishDelta?.type === "song_progressed"
+    ) {
+      expect(quitDelta.delta).toBeLessThan(finishDelta.delta);
+    }
+  });
+
   it("emits no song progress without a linked song or without attempts", async () => {
     const unlinked = await playSongSession(["hit"], null);
     const empty = await playSongSession([]);

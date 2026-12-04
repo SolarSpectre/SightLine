@@ -14,15 +14,20 @@ const RESULT_CREDIT: Record<Attempt["result"], number> = {
   miss: 0,
 };
 
-/** Song progress a finished song_linked session earns: accuracy times the per-session share. */
+/**
+ * Song progress a song_linked session earns.
+ * Credit is accuracy over the **planned** drill count, so one hit then Exit
+ * cannot equal a full all-hit session or beat finishing with a miss.
+ */
 export function songProgressDelta(
   attempts: readonly Pick<Attempt, "result">[],
+  plannedCount: number,
 ): number {
-  if (attempts.length === 0) {
+  if (attempts.length === 0 || plannedCount <= 0) {
     return 0;
   }
   const credit = attempts.reduce((sum, a) => sum + RESULT_CREDIT[a.result], 0);
-  return SONG_PROGRESS_PER_SESSION * (credit / attempts.length);
+  return SONG_PROGRESS_PER_SESSION * (credit / plannedCount);
 }
 
 /** Clamp song completion ratio into [0, 1]. */

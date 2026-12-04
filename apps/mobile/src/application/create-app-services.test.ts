@@ -114,4 +114,41 @@ describe("createAppServices", () => {
       practiceStatus: "finished",
     });
   });
+
+  it("does not finish a song from four one-hit early Exits", async () => {
+    const { spotify, importTargets, songs, engine } = createAppServices({
+      today: "2026-12-04",
+      defaultDrillCount: 4,
+    });
+    await spotify.port.authorize();
+    const browsed = await importTargets.browse({ kind: "liked" });
+    const [target] = importTargets.importPicked(browsed, [
+      browsed.tracks[0]!.spotifyTrackId,
+    ]);
+    const songTargetId = target!.spotifyTrackId;
+    const ratios: number[] = [];
+
+    for (let i = 0; i < 4; i += 1) {
+      await engine.startSession({
+        instrument: "voice",
+        mode: "song_linked",
+        songTargetId,
+      });
+      const cur = engine.current()!;
+      expect(cur.planned.length).toBe(4);
+      await engine.submitAttempt({
+        drillId: cur.planned[0]!.drillId,
+        result: "hit",
+        raw: { kind: "manual", choice: "hit" },
+      });
+      await engine.endSession();
+      ratios.push(songs.get(songTargetId)!.completionRatio);
+    }
+
+    expect(ratios).toEqual([0.0625, 0.125, 0.1875, 0.25]);
+    expect(songs.get(songTargetId)).toMatchObject({
+      completionRatio: 0.25,
+      practiceStatus: "active",
+    });
+  });
 });

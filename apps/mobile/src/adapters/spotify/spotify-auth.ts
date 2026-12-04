@@ -33,8 +33,14 @@ export function createSpotifyAuth(deps: {
   now: () => number;
 }): SpotifyAuth {
   let inFlightRefresh: Promise<string> | null = null;
+  /** Bumped on connect/disconnect so a stale refresh cannot save or clear. */
+  let authGeneration = 0;
 
   async function connect(): Promise<void> {
+    // Invalidate any in-flight refresh before exchanging a new code.
+    authGeneration += 1;
+    const generation = authGeneration;
+
     const pkce = await createPkcePair(deps.pkceCrypto);
     const authUrl = buildAuthorizeUrl({
       clientId: deps.clientId,
@@ -66,9 +72,17 @@ export function createSpotifyAuth(deps: {
     if (response.status !== 200) {
       throw new SpotifyError({ kind: "auth_failed" });
     }
-    await deps.tokenStore.save(
-      parseTokenGrant(await readJson(response), deps.now()),
-    );
+    const tokens = parseTokenGrant(await readJson(response), deps.now());
+    if (generation !== authGeneration) {
+      throw new SpotifyError({ kind: "not_authorized" });
+    }
+    await deps.tokenStore.save(tokens);
+  }
+
+  async function disconnect(): Promise<void> {
+    authGeneration += 1;
+    inFlightRefresh = null;
+    await deps.tokenStore.clear();
   }
 
   async function accessToken(): Promise<string> {
@@ -96,6 +110,7 @@ export function createSpotifyAuth(deps: {
   }
 
   async function runRefresh(): Promise<string> {
+    const generation = authGeneration;
     const current = await loadOrReject();
     const response = await postToken({
       grant_type: "refresh_token",
@@ -108,6 +123,9 @@ export function createSpotifyAuth(deps: {
         deps.now(),
         current.refreshToken,
       );
+      if (generation !== authGeneration) {
+        throw new SpotifyError({ kind: "not_authorized" });
+      }
       await deps.tokenStore.save(tokens);
       return tokens.accessToken;
     }
@@ -115,6 +133,10 @@ export function createSpotifyAuth(deps: {
       throw new SpotifyError({ kind: "unavailable" });
     }
     if (isInvalidGrant(await response.json().catch(() => null))) {
+      if (generation !== authGeneration) {
+        // Another connect/disconnect won; do not wipe their tokens.
+        throw new SpotifyError({ kind: "not_authorized" });
+      }
       await deps.tokenStore.clear();
       throw new SpotifyError({ kind: "not_authorized" });
     }
@@ -143,7 +165,7 @@ export function createSpotifyAuth(deps: {
 
   return {
     connect,
-    disconnect: () => deps.tokenStore.clear(),
+    disconnect,
     isAuthorized: async () => (await deps.tokenStore.load()) !== null,
     accessToken,
     refreshAfterRejection,

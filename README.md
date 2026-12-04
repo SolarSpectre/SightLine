@@ -87,8 +87,9 @@ Sightline stores metadata and practice links only: track ids, `spotify:track:` U
 - It has no offline Spotify playback. **Open in Spotify** hands the track to the Spotify app, or to the web player when the app is missing.
 - It lists only playlists that you own or collaborate on. Spotify returns 403 for the tracks of any other playlist.
 - It shows no key or tempo for real tracks. Spotify closed the audio-features endpoint to new apps in November 2024.
-- Android keeps tokens in `expo-secure-store`. Web keeps them in memory, so a page reload signs you out.
-- Imported songs live in memory until the SQLite store lands.
+- Android keeps Spotify tokens in `expo-secure-store`. Web keeps tokens in memory, so a page reload signs you out of Spotify.
+- Imported songs and finish-this-song progress persist via SyncStore (web `localStorage`, native Expo SQLite) across reloads.
+- See [docs/spotify-setup.md](./docs/spotify-setup.md) for dashboard setup, redirect URIs, and troubleshooting.
 
 ## License
 

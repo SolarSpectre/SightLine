@@ -46,8 +46,11 @@ export function parseStoredTokens(raw: string | null): SpotifyTokens | null {
       "refreshToken" in value &&
       "expiresAtMs" in value &&
       typeof value.accessToken === "string" &&
+      value.accessToken.length > 0 &&
       typeof value.refreshToken === "string" &&
-      typeof value.expiresAtMs === "number"
+      value.refreshToken.length > 0 &&
+      typeof value.expiresAtMs === "number" &&
+      Number.isFinite(value.expiresAtMs)
     ) {
       return {
         accessToken: value.accessToken,
