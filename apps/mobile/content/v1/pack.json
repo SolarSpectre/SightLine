@@ -1,0 +1,1466 @@
+{
+  "contentVersion": "1.0.0",
+  "lessons": [
+    {
+      "id": "lesson-sight-basics",
+      "title": "Treble sight-reading basics",
+      "skillIds": [
+        "sight.pitch.treble.steps",
+        "sight.pitch.treble.skips",
+        "sight.rhythm.quarters"
+      ],
+      "drillIds": [
+        "sr-piano-01",
+        "sr-piano-02",
+        "sr-piano-03",
+        "sr-piano-04",
+        "sr-piano-05",
+        "sr-piano-06",
+        "sr-piano-07",
+        "sr-piano-08"
+      ]
+    },
+    {
+      "id": "lesson-theory-intervals",
+      "title": "Interval recognition",
+      "skillIds": [
+        "theory.intervals.M2",
+        "theory.intervals.M3",
+        "theory.intervals.m3",
+        "theory.intervals.P4",
+        "theory.intervals.P5",
+        "theory.intervals.P8"
+      ],
+      "drillIds": [
+        "th-piano-01",
+        "th-piano-02",
+        "th-piano-03",
+        "th-piano-04",
+        "th-piano-05",
+        "th-voice-01",
+        "th-voice-02",
+        "th-voice-03",
+        "th-voice-04",
+        "th-voice-05"
+      ]
+    }
+  ],
+  "drills": [
+    {
+      "drillId": "sr-piano-01",
+      "skillIds": [
+        "sight.pitch.treble.steps",
+        "sight.pitch.treble.piano.range"
+      ],
+      "instrument": "piano",
+      "kind": "sight_reading",
+      "targetElo": 950,
+      "prompt": "Read stepwise C\u2013D\u2013E\u2013F ascending (piano treble).",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 80,
+        "events": [
+          {
+            "pitchMidi": 60,
+            "durationBeats": 1.0,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 62,
+            "durationBeats": 1.0,
+            "startBeat": 1
+          },
+          {
+            "pitchMidi": 64,
+            "durationBeats": 1.0,
+            "startBeat": 2
+          },
+          {
+            "pitchMidi": 65,
+            "durationBeats": 1.0,
+            "startBeat": 3
+          }
+        ]
+      },
+      "expected": {
+        "kind": "pitch_sequence",
+        "pitchesMidi": [
+          60,
+          62,
+          64,
+          65
+        ]
+      }
+    },
+    {
+      "drillId": "sr-piano-02",
+      "skillIds": [
+        "sight.pitch.treble.steps",
+        "sight.pitch.treble.piano.range"
+      ],
+      "instrument": "piano",
+      "kind": "sight_reading",
+      "targetElo": 950,
+      "prompt": "Read stepwise G\u2013F\u2013E\u2013D descending.",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 80,
+        "events": [
+          {
+            "pitchMidi": 67,
+            "durationBeats": 1.0,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 65,
+            "durationBeats": 1.0,
+            "startBeat": 1
+          },
+          {
+            "pitchMidi": 64,
+            "durationBeats": 1.0,
+            "startBeat": 2
+          },
+          {
+            "pitchMidi": 62,
+            "durationBeats": 1.0,
+            "startBeat": 3
+          }
+        ]
+      },
+      "expected": {
+        "kind": "pitch_sequence",
+        "pitchesMidi": [
+          67,
+          65,
+          64,
+          62
+        ]
+      }
+    },
+    {
+      "drillId": "sr-piano-03",
+      "skillIds": [
+        "sight.pitch.treble.steps"
+      ],
+      "instrument": "piano",
+      "kind": "sight_reading",
+      "targetElo": 1000,
+      "prompt": "Stepwise melody around middle C.",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 80,
+        "events": [
+          {
+            "pitchMidi": 60,
+            "durationBeats": 1.0,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 62,
+            "durationBeats": 1.0,
+            "startBeat": 1
+          },
+          {
+            "pitchMidi": 64,
+            "durationBeats": 1.0,
+            "startBeat": 2
+          },
+          {
+            "pitchMidi": 62,
+            "durationBeats": 1.0,
+            "startBeat": 3
+          },
+          {
+            "pitchMidi": 60,
+            "durationBeats": 1.0,
+            "startBeat": 4
+          }
+        ]
+      },
+      "expected": {
+        "kind": "pitch_sequence",
+        "pitchesMidi": [
+          60,
+          62,
+          64,
+          62,
+          60
+        ]
+      }
+    },
+    {
+      "drillId": "sr-piano-04",
+      "skillIds": [
+        "sight.pitch.treble.skips",
+        "sight.pitch.treble.piano.range"
+      ],
+      "instrument": "piano",
+      "kind": "sight_reading",
+      "targetElo": 1050,
+      "prompt": "Skips of a third: C\u2013E\u2013G\u2013E.",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 80,
+        "events": [
+          {
+            "pitchMidi": 60,
+            "durationBeats": 1.0,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 64,
+            "durationBeats": 1.0,
+            "startBeat": 1
+          },
+          {
+            "pitchMidi": 67,
+            "durationBeats": 1.0,
+            "startBeat": 2
+          },
+          {
+            "pitchMidi": 64,
+            "durationBeats": 1.0,
+            "startBeat": 3
+          }
+        ]
+      },
+      "expected": {
+        "kind": "pitch_sequence",
+        "pitchesMidi": [
+          60,
+          64,
+          67,
+          64
+        ]
+      }
+    },
+    {
+      "drillId": "sr-piano-05",
+      "skillIds": [
+        "sight.pitch.treble.skips"
+      ],
+      "instrument": "piano",
+      "kind": "sight_reading",
+      "targetElo": 1050,
+      "prompt": "Skips: D\u2013F\u2013A\u2013F.",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 80,
+        "events": [
+          {
+            "pitchMidi": 62,
+            "durationBeats": 1.0,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 65,
+            "durationBeats": 1.0,
+            "startBeat": 1
+          },
+          {
+            "pitchMidi": 69,
+            "durationBeats": 1.0,
+            "startBeat": 2
+          },
+          {
+            "pitchMidi": 65,
+            "durationBeats": 1.0,
+            "startBeat": 3
+          }
+        ]
+      },
+      "expected": {
+        "kind": "pitch_sequence",
+        "pitchesMidi": [
+          62,
+          65,
+          69,
+          65
+        ]
+      }
+    },
+    {
+      "drillId": "sr-piano-06",
+      "skillIds": [
+        "sight.pitch.treble.leaps",
+        "sight.pitch.treble.piano.range"
+      ],
+      "instrument": "piano",
+      "kind": "sight_reading",
+      "targetElo": 1150,
+      "prompt": "Leap a fifth: C up to G, then step down.",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 80,
+        "events": [
+          {
+            "pitchMidi": 60,
+            "durationBeats": 1.0,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 67,
+            "durationBeats": 1.0,
+            "startBeat": 1
+          },
+          {
+            "pitchMidi": 65,
+            "durationBeats": 1.0,
+            "startBeat": 2
+          },
+          {
+            "pitchMidi": 64,
+            "durationBeats": 1.0,
+            "startBeat": 3
+          }
+        ]
+      },
+      "expected": {
+        "kind": "pitch_sequence",
+        "pitchesMidi": [
+          60,
+          67,
+          65,
+          64
+        ]
+      }
+    },
+    {
+      "drillId": "sr-piano-07",
+      "skillIds": [
+        "sight.pitch.treble.leaps"
+      ],
+      "instrument": "piano",
+      "kind": "sight_reading",
+      "targetElo": 1200,
+      "prompt": "Octave leap C4\u2013C5 then neighbor tones.",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 80,
+        "events": [
+          {
+            "pitchMidi": 60,
+            "durationBeats": 1.0,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 72,
+            "durationBeats": 1.0,
+            "startBeat": 1
+          },
+          {
+            "pitchMidi": 71,
+            "durationBeats": 1.0,
+            "startBeat": 2
+          },
+          {
+            "pitchMidi": 72,
+            "durationBeats": 1.0,
+            "startBeat": 3
+          }
+        ]
+      },
+      "expected": {
+        "kind": "pitch_sequence",
+        "pitchesMidi": [
+          60,
+          72,
+          71,
+          72
+        ]
+      }
+    },
+    {
+      "drillId": "sr-piano-08",
+      "skillIds": [
+        "sight.rhythm.quarters",
+        "sight.pitch.treble.steps"
+      ],
+      "instrument": "piano",
+      "kind": "sight_reading",
+      "targetElo": 1000,
+      "prompt": "Steady quarter notes on C\u2013D\u2013E\u2013C.",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 80,
+        "events": [
+          {
+            "pitchMidi": 60,
+            "durationBeats": 1,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 62,
+            "durationBeats": 1,
+            "startBeat": 1
+          },
+          {
+            "pitchMidi": 64,
+            "durationBeats": 1,
+            "startBeat": 2
+          },
+          {
+            "pitchMidi": 60,
+            "durationBeats": 1,
+            "startBeat": 3
+          }
+        ]
+      },
+      "expected": {
+        "kind": "pitch_sequence",
+        "pitchesMidi": [
+          60,
+          62,
+          64,
+          60
+        ]
+      }
+    },
+    {
+      "drillId": "sr-piano-09",
+      "skillIds": [
+        "sight.rhythm.eighths",
+        "sight.pitch.treble.steps"
+      ],
+      "instrument": "piano",
+      "kind": "sight_reading",
+      "targetElo": 1100,
+      "prompt": "Eighth-note pairs: C\u2013D, E\u2013F.",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 80,
+        "events": [
+          {
+            "pitchMidi": 60,
+            "durationBeats": 0.5,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 62,
+            "durationBeats": 0.5,
+            "startBeat": 0.5
+          },
+          {
+            "pitchMidi": 64,
+            "durationBeats": 0.5,
+            "startBeat": 1
+          },
+          {
+            "pitchMidi": 65,
+            "durationBeats": 0.5,
+            "startBeat": 1.5
+          },
+          {
+            "pitchMidi": 67,
+            "durationBeats": 1,
+            "startBeat": 2
+          },
+          {
+            "pitchMidi": 60,
+            "durationBeats": 1,
+            "startBeat": 3
+          }
+        ]
+      },
+      "expected": {
+        "kind": "pitch_sequence",
+        "pitchesMidi": [
+          60,
+          62,
+          64,
+          65
+        ]
+      }
+    },
+    {
+      "drillId": "sr-piano-10",
+      "skillIds": [
+        "sight.rhythm.eighths",
+        "sight.pitch.treble.skips"
+      ],
+      "instrument": "piano",
+      "kind": "sight_reading",
+      "targetElo": 1150,
+      "prompt": "Mixed eighths with a skip to G.",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 80,
+        "events": [
+          {
+            "pitchMidi": 64,
+            "durationBeats": 0.5,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 62,
+            "durationBeats": 0.5,
+            "startBeat": 0.5
+          },
+          {
+            "pitchMidi": 60,
+            "durationBeats": 1,
+            "startBeat": 1
+          },
+          {
+            "pitchMidi": 67,
+            "durationBeats": 1,
+            "startBeat": 2
+          },
+          {
+            "durationBeats": 1,
+            "startBeat": 3
+          }
+        ]
+      },
+      "expected": {
+        "kind": "pitch_sequence",
+        "pitchesMidi": [
+          64,
+          62,
+          60,
+          67
+        ]
+      }
+    },
+    {
+      "drillId": "sr-piano-11",
+      "skillIds": [
+        "sight.pitch.treble.piano.range",
+        "sight.pitch.treble.steps"
+      ],
+      "instrument": "piano",
+      "kind": "sight_reading",
+      "targetElo": 1100,
+      "prompt": "Upper treble steps A5\u2013B5\u2013C6 (piano).",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 80,
+        "events": [
+          {
+            "pitchMidi": 81,
+            "durationBeats": 1.0,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 83,
+            "durationBeats": 1.0,
+            "startBeat": 1
+          },
+          {
+            "pitchMidi": 84,
+            "durationBeats": 1.0,
+            "startBeat": 2
+          },
+          {
+            "pitchMidi": 83,
+            "durationBeats": 1.0,
+            "startBeat": 3
+          }
+        ]
+      },
+      "expected": {
+        "kind": "pitch_sequence",
+        "pitchesMidi": [
+          81,
+          83,
+          84,
+          83
+        ]
+      }
+    },
+    {
+      "drillId": "sr-piano-12",
+      "skillIds": [
+        "sight.pitch.treble.piano.range",
+        "sight.pitch.treble.skips"
+      ],
+      "instrument": "piano",
+      "kind": "sight_reading",
+      "targetElo": 1150,
+      "prompt": "Piano range skips around G4\u2013B4\u2013D5.",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 80,
+        "events": [
+          {
+            "pitchMidi": 67,
+            "durationBeats": 1.0,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 71,
+            "durationBeats": 1.0,
+            "startBeat": 1
+          },
+          {
+            "pitchMidi": 74,
+            "durationBeats": 1.0,
+            "startBeat": 2
+          },
+          {
+            "pitchMidi": 71,
+            "durationBeats": 1.0,
+            "startBeat": 3
+          }
+        ]
+      },
+      "expected": {
+        "kind": "pitch_sequence",
+        "pitchesMidi": [
+          67,
+          71,
+          74,
+          71
+        ]
+      }
+    },
+    {
+      "drillId": "sr-voice-01",
+      "skillIds": [
+        "sight.pitch.treble.steps",
+        "sight.pitch.treble.voice.range"
+      ],
+      "instrument": "voice",
+      "kind": "sight_reading",
+      "targetElo": 950,
+      "prompt": "Sing stepwise C\u2013D\u2013E\u2013F in a comfortable voice range.",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 80,
+        "events": [
+          {
+            "pitchMidi": 60,
+            "durationBeats": 1.0,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 62,
+            "durationBeats": 1.0,
+            "startBeat": 1
+          },
+          {
+            "pitchMidi": 64,
+            "durationBeats": 1.0,
+            "startBeat": 2
+          },
+          {
+            "pitchMidi": 65,
+            "durationBeats": 1.0,
+            "startBeat": 3
+          }
+        ]
+      },
+      "expected": {
+        "kind": "pitch_sequence",
+        "pitchesMidi": [
+          60,
+          62,
+          64,
+          65
+        ]
+      }
+    },
+    {
+      "drillId": "sr-voice-02",
+      "skillIds": [
+        "sight.pitch.treble.steps",
+        "sight.pitch.treble.voice.range"
+      ],
+      "instrument": "voice",
+      "kind": "sight_reading",
+      "targetElo": 950,
+      "prompt": "Sing descending E\u2013D\u2013C\u2013B.",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 80,
+        "events": [
+          {
+            "pitchMidi": 64,
+            "durationBeats": 1.0,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 62,
+            "durationBeats": 1.0,
+            "startBeat": 1
+          },
+          {
+            "pitchMidi": 60,
+            "durationBeats": 1.0,
+            "startBeat": 2
+          },
+          {
+            "pitchMidi": 59,
+            "durationBeats": 1.0,
+            "startBeat": 3
+          }
+        ]
+      },
+      "expected": {
+        "kind": "pitch_sequence",
+        "pitchesMidi": [
+          64,
+          62,
+          60,
+          59
+        ]
+      }
+    },
+    {
+      "drillId": "sr-voice-03",
+      "skillIds": [
+        "sight.pitch.treble.skips",
+        "sight.pitch.treble.voice.range"
+      ],
+      "instrument": "voice",
+      "kind": "sight_reading",
+      "targetElo": 1050,
+      "prompt": "Sing thirds: C\u2013E\u2013D\u2013F.",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 80,
+        "events": [
+          {
+            "pitchMidi": 60,
+            "durationBeats": 1.0,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 64,
+            "durationBeats": 1.0,
+            "startBeat": 1
+          },
+          {
+            "pitchMidi": 62,
+            "durationBeats": 1.0,
+            "startBeat": 2
+          },
+          {
+            "pitchMidi": 65,
+            "durationBeats": 1.0,
+            "startBeat": 3
+          }
+        ]
+      },
+      "expected": {
+        "kind": "pitch_sequence",
+        "pitchesMidi": [
+          60,
+          64,
+          62,
+          65
+        ]
+      }
+    },
+    {
+      "drillId": "sr-voice-04",
+      "skillIds": [
+        "sight.pitch.treble.skips"
+      ],
+      "instrument": "voice",
+      "kind": "sight_reading",
+      "targetElo": 1050,
+      "prompt": "Sing skips E\u2013G\u2013F\u2013A (voice treble).",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 80,
+        "events": [
+          {
+            "pitchMidi": 64,
+            "durationBeats": 1.0,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 67,
+            "durationBeats": 1.0,
+            "startBeat": 1
+          },
+          {
+            "pitchMidi": 65,
+            "durationBeats": 1.0,
+            "startBeat": 2
+          },
+          {
+            "pitchMidi": 69,
+            "durationBeats": 1.0,
+            "startBeat": 3
+          }
+        ]
+      },
+      "expected": {
+        "kind": "pitch_sequence",
+        "pitchesMidi": [
+          64,
+          67,
+          65,
+          69
+        ]
+      }
+    },
+    {
+      "drillId": "sr-voice-05",
+      "skillIds": [
+        "sight.pitch.treble.leaps",
+        "sight.pitch.treble.voice.range"
+      ],
+      "instrument": "voice",
+      "kind": "sight_reading",
+      "targetElo": 1150,
+      "prompt": "Sing a fifth leap C\u2013G then resolve to E.",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 80,
+        "events": [
+          {
+            "pitchMidi": 60,
+            "durationBeats": 1.0,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 67,
+            "durationBeats": 1.0,
+            "startBeat": 1
+          },
+          {
+            "pitchMidi": 64,
+            "durationBeats": 1.0,
+            "startBeat": 2
+          },
+          {
+            "durationBeats": 1,
+            "startBeat": 3
+          }
+        ]
+      },
+      "expected": {
+        "kind": "pitch_sequence",
+        "pitchesMidi": [
+          60,
+          67,
+          64
+        ]
+      }
+    },
+    {
+      "drillId": "sr-voice-06",
+      "skillIds": [
+        "sight.rhythm.quarters",
+        "sight.pitch.treble.steps"
+      ],
+      "instrument": "voice",
+      "kind": "sight_reading",
+      "targetElo": 1000,
+      "prompt": "Sing steady quarters on G\u2013A\u2013G\u2013E.",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 80,
+        "events": [
+          {
+            "pitchMidi": 67,
+            "durationBeats": 1.0,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 69,
+            "durationBeats": 1.0,
+            "startBeat": 1
+          },
+          {
+            "pitchMidi": 67,
+            "durationBeats": 1.0,
+            "startBeat": 2
+          },
+          {
+            "pitchMidi": 64,
+            "durationBeats": 1.0,
+            "startBeat": 3
+          }
+        ]
+      },
+      "expected": {
+        "kind": "pitch_sequence",
+        "pitchesMidi": [
+          67,
+          69,
+          67,
+          64
+        ]
+      }
+    },
+    {
+      "drillId": "sr-voice-07",
+      "skillIds": [
+        "sight.rhythm.eighths",
+        "sight.pitch.treble.voice.range"
+      ],
+      "instrument": "voice",
+      "kind": "sight_reading",
+      "targetElo": 1100,
+      "prompt": "Sing eighths: D\u2013E\u2013F\u2013E then long C.",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 80,
+        "events": [
+          {
+            "pitchMidi": 62,
+            "durationBeats": 0.5,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 64,
+            "durationBeats": 0.5,
+            "startBeat": 0.5
+          },
+          {
+            "pitchMidi": 65,
+            "durationBeats": 0.5,
+            "startBeat": 1
+          },
+          {
+            "pitchMidi": 64,
+            "durationBeats": 0.5,
+            "startBeat": 1.5
+          },
+          {
+            "pitchMidi": 60,
+            "durationBeats": 2,
+            "startBeat": 2
+          }
+        ]
+      },
+      "expected": {
+        "kind": "pitch_sequence",
+        "pitchesMidi": [
+          62,
+          64,
+          65,
+          64,
+          60
+        ]
+      }
+    },
+    {
+      "drillId": "sr-voice-08",
+      "skillIds": [
+        "sight.pitch.treble.voice.range",
+        "sight.pitch.treble.steps"
+      ],
+      "instrument": "voice",
+      "kind": "sight_reading",
+      "targetElo": 1000,
+      "prompt": "Voice range near E5: C\u2013D\u2013E\u2013D.",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 80,
+        "events": [
+          {
+            "pitchMidi": 72,
+            "durationBeats": 1.0,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 74,
+            "durationBeats": 1.0,
+            "startBeat": 1
+          },
+          {
+            "pitchMidi": 76,
+            "durationBeats": 1.0,
+            "startBeat": 2
+          },
+          {
+            "pitchMidi": 74,
+            "durationBeats": 1.0,
+            "startBeat": 3
+          }
+        ]
+      },
+      "expected": {
+        "kind": "pitch_sequence",
+        "pitchesMidi": [
+          72,
+          74,
+          76,
+          74
+        ]
+      }
+    },
+    {
+      "drillId": "th-piano-01",
+      "skillIds": [
+        "theory.intervals.M2"
+      ],
+      "instrument": "piano",
+      "kind": "theory",
+      "targetElo": 1000,
+      "prompt": "Identify the major 2nd between C and D.",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 70,
+        "events": [
+          {
+            "pitchMidi": 60,
+            "durationBeats": 2,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 62,
+            "durationBeats": 2,
+            "startBeat": 2
+          }
+        ]
+      },
+      "expected": {
+        "kind": "interval",
+        "semitones": 2
+      }
+    },
+    {
+      "drillId": "th-piano-02",
+      "skillIds": [
+        "theory.intervals.M3"
+      ],
+      "instrument": "piano",
+      "kind": "theory",
+      "targetElo": 1000,
+      "prompt": "Identify the major 3rd between C and E.",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 70,
+        "events": [
+          {
+            "pitchMidi": 60,
+            "durationBeats": 2,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 64,
+            "durationBeats": 2,
+            "startBeat": 2
+          }
+        ]
+      },
+      "expected": {
+        "kind": "interval",
+        "semitones": 4
+      }
+    },
+    {
+      "drillId": "th-piano-03",
+      "skillIds": [
+        "theory.intervals.m3"
+      ],
+      "instrument": "piano",
+      "kind": "theory",
+      "targetElo": 1050,
+      "prompt": "Identify the minor 3rd between E and G.",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 70,
+        "events": [
+          {
+            "pitchMidi": 64,
+            "durationBeats": 2,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 67,
+            "durationBeats": 2,
+            "startBeat": 2
+          }
+        ]
+      },
+      "expected": {
+        "kind": "interval",
+        "semitones": 3
+      }
+    },
+    {
+      "drillId": "th-piano-04",
+      "skillIds": [
+        "theory.intervals.P5"
+      ],
+      "instrument": "piano",
+      "kind": "theory",
+      "targetElo": 1050,
+      "prompt": "Identify the perfect 5th between C and G.",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 70,
+        "events": [
+          {
+            "pitchMidi": 60,
+            "durationBeats": 2,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 67,
+            "durationBeats": 2,
+            "startBeat": 2
+          }
+        ]
+      },
+      "expected": {
+        "kind": "interval",
+        "semitones": 7
+      }
+    },
+    {
+      "drillId": "th-piano-05",
+      "skillIds": [
+        "theory.note.names.treble",
+        "theory.rhythm.values"
+      ],
+      "instrument": "piano",
+      "kind": "theory",
+      "targetElo": 950,
+      "prompt": "Name the pitches and clap the quarter rhythm C\u2013E\u2013G\u2013C.",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 70,
+        "events": [
+          {
+            "pitchMidi": 60,
+            "durationBeats": 1.0,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 64,
+            "durationBeats": 1.0,
+            "startBeat": 1
+          },
+          {
+            "pitchMidi": 67,
+            "durationBeats": 1.0,
+            "startBeat": 2
+          },
+          {
+            "pitchMidi": 72,
+            "durationBeats": 1.0,
+            "startBeat": 3
+          }
+        ]
+      },
+      "expected": {
+        "kind": "pitch_sequence",
+        "pitchesMidi": [
+          60,
+          64,
+          67,
+          72
+        ]
+      }
+    },
+    {
+      "drillId": "th-voice-01",
+      "skillIds": [
+        "theory.intervals.M2"
+      ],
+      "instrument": "voice",
+      "kind": "theory",
+      "targetElo": 1000,
+      "prompt": "Hear/sing: is C\u2013D a major 2nd?",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 70,
+        "events": [
+          {
+            "pitchMidi": 60,
+            "durationBeats": 2,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 62,
+            "durationBeats": 2,
+            "startBeat": 2
+          }
+        ]
+      },
+      "expected": {
+        "kind": "interval",
+        "semitones": 2
+      }
+    },
+    {
+      "drillId": "th-voice-02",
+      "skillIds": [
+        "theory.intervals.P4"
+      ],
+      "instrument": "voice",
+      "kind": "theory",
+      "targetElo": 1050,
+      "prompt": "Identify the perfect 4th between C and F.",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 70,
+        "events": [
+          {
+            "pitchMidi": 60,
+            "durationBeats": 2,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 65,
+            "durationBeats": 2,
+            "startBeat": 2
+          }
+        ]
+      },
+      "expected": {
+        "kind": "interval",
+        "semitones": 5
+      }
+    },
+    {
+      "drillId": "th-voice-03",
+      "skillIds": [
+        "theory.intervals.P5"
+      ],
+      "instrument": "voice",
+      "kind": "theory",
+      "targetElo": 1050,
+      "prompt": "Identify the perfect 5th between D and A.",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 70,
+        "events": [
+          {
+            "pitchMidi": 62,
+            "durationBeats": 2,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 69,
+            "durationBeats": 2,
+            "startBeat": 2
+          }
+        ]
+      },
+      "expected": {
+        "kind": "interval",
+        "semitones": 7
+      }
+    },
+    {
+      "drillId": "th-voice-04",
+      "skillIds": [
+        "theory.intervals.P8"
+      ],
+      "instrument": "voice",
+      "kind": "theory",
+      "targetElo": 1100,
+      "prompt": "Identify the octave between C4 and C5.",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 70,
+        "events": [
+          {
+            "pitchMidi": 60,
+            "durationBeats": 2,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 72,
+            "durationBeats": 2,
+            "startBeat": 2
+          }
+        ]
+      },
+      "expected": {
+        "kind": "interval",
+        "semitones": 12
+      }
+    },
+    {
+      "drillId": "th-voice-05",
+      "skillIds": [
+        "theory.rhythm.values",
+        "theory.note.names.treble"
+      ],
+      "instrument": "voice",
+      "kind": "theory",
+      "targetElo": 1000,
+      "prompt": "Clap eighths then a half: D\u2013E\u2013F\u2013(hold).",
+      "notation": {
+        "clef": "treble",
+        "keySignature": 0,
+        "timeSignature": {
+          "numerator": 4,
+          "denominator": 4
+        },
+        "tempoBpm": 70,
+        "events": [
+          {
+            "pitchMidi": 62,
+            "durationBeats": 0.5,
+            "startBeat": 0
+          },
+          {
+            "pitchMidi": 64,
+            "durationBeats": 0.5,
+            "startBeat": 0.5
+          },
+          {
+            "pitchMidi": 65,
+            "durationBeats": 2,
+            "startBeat": 1
+          }
+        ]
+      },
+      "expected": {
+        "kind": "rhythm",
+        "durationsBeats": [
+          0.5,
+          0.5,
+          2
+        ]
+      }
+    }
+  ]
+}
