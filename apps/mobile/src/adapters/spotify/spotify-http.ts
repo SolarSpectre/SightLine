@@ -19,6 +19,11 @@ export type AccessTokenSource = {
   refreshAfterRejection(rejectedAccessToken: string): Promise<string>;
   /** Forgets tokens that Spotify still rejects right after a refresh. */
   disconnect(): Promise<void>;
+  /**
+   * Monotonic session id from SpotifyAuth. Stale GETs after an account switch
+   * must not refresh/retry/disconnect under the new account.
+   */
+  authSession(): number;
 };
 
 export type SpotifyHttp = {
@@ -41,9 +46,16 @@ export function createSpotifyHttp(deps: {
   now: () => number;
 }): SpotifyHttp {
   async function getJson(url: string): Promise<unknown> {
+    const session = deps.tokens.authSession();
     let token = await deps.tokens.accessToken();
     let refreshed = false;
     let retries = 0;
+
+    function assertSameSession(): void {
+      if (deps.tokens.authSession() !== session) {
+        throw new SpotifyError({ kind: "not_authorized" });
+      }
+    }
 
     async function backoffOr(failure: SpotifyFailure, cause?: unknown) {
       if (retries === RETRY_LIMIT) {
@@ -74,12 +86,15 @@ export function createSpotifyHttp(deps: {
       }
 
       if (status === 401) {
+        // Account switch while this GET was in flight: never retry or wipe B.
+        assertSameSession();
         if (refreshed) {
           await deps.tokens.disconnect();
           throw new SpotifyError({ kind: "not_authorized" });
         }
         refreshed = true;
         token = await deps.tokens.refreshAfterRejection(token);
+        assertSameSession();
         continue;
       }
 

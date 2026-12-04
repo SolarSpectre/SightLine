@@ -9,10 +9,12 @@ import {
   createAppServices,
   isOnboardingComplete,
   markOnboardingComplete,
+  mergeMotivationStates,
   mergeSongTargets,
   persistableSongTargets,
 } from "./create-app-services";
-import type { SongTarget } from "../domain";
+import type { MotivationState, SongTarget } from "../domain";
+import { initialMotivationState } from "../domain";
 
 class MemStorage implements Storage {
   private readonly map = new Map<string, string>();
@@ -304,5 +306,141 @@ describe("createAppServices persistence", () => {
       "a",
     ]);
     expect(persistableSongTargets([{ ...disk[0]!, title: "" }])).toEqual([]);
+    expect(
+      persistableSongTargets([{ ...disk[0]!, durationMs: -1 }]),
+    ).toEqual([]);
+  });
+
+  it("rejects negative duration at import so practice is not bricked", async () => {
+    const now = Date.parse("2026-12-04T12:00:00.000Z");
+    const port = createWebApiSpotifyPort({
+      clientId: "cid",
+      redirectUri: "sightline://spotify-auth",
+      tokenStore: new InMemoryTokenStore({
+        accessToken: "a",
+        refreshToken: "r",
+        expiresAtMs: now + 3_600_000,
+      }),
+      authBrowser: {
+        openAuthSession: async () => ({ kind: "cancelled" }),
+      },
+      pkceCrypto: {
+        randomBytes: async (n) => new Uint8Array(n),
+        sha256: async () => new Uint8Array(32),
+      },
+      now: () => now,
+      sleep: async () => {},
+      fetch: async () => ({
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({
+          items: [
+            {
+              track: {
+                type: "track",
+                id: "t-neg",
+                uri: "spotify:track:t-neg",
+                name: "Valid Title",
+                duration_ms: -1,
+                artists: [{ name: "Artist" }],
+                album: { images: [] },
+              },
+            },
+            {
+              track: {
+                type: "track",
+                id: "t-ok",
+                uri: "spotify:track:t-ok",
+                name: "Good Track",
+                duration_ms: 180_000,
+                artists: [{ name: "Artist" }],
+                album: { images: [] },
+              },
+            },
+          ],
+          next: null,
+        }),
+      }),
+    });
+
+    const shared = new MemStorage();
+    const svc = webTab(shared, { spotify: { mode: "live", port } });
+    const liked = await svc.importTargets.browse({ kind: "liked" });
+    expect(liked.tracks.map((t) => t.spotifyTrackId)).toEqual(["t-ok"]);
+
+    expect(() =>
+      svc.importTargets.importPicked(liked, ["t-ok"]),
+    ).not.toThrow();
+
+    await expect(
+      svc.engine.startSession({
+        instrument: "piano",
+        mode: "sight_reading",
+        minutes: 1,
+      }),
+    ).resolves.toBeTruthy();
+    expect(svc.engine.current()).not.toBeNull();
+  });
+
+  it("keeps peer-tab song progress when an older tab imports", async () => {
+    const shared = new MemStorage();
+    const tab1 = webTab(shared);
+    const tab2 = webTab(shared);
+
+    await tab1.spotify.port.authorize();
+    const b1 = await tab1.importTargets.browse({ kind: "liked" });
+    tab1.importTargets.importPicked(b1, [b1.tracks[0]!.spotifyTrackId]);
+
+    await tab2.spotify.port.authorize();
+    const b2 = await tab2.importTargets.browse({ kind: "liked" });
+    tab2.importTargets.importPicked(b2, [b2.tracks[1]!.spotifyTrackId]);
+    const session = await tab2.engine.startSession({
+      instrument: "voice",
+      mode: "song_linked",
+      songTargetId: b2.tracks[1]!.spotifyTrackId,
+      minutes: 3,
+    });
+    for (const drill of session.planned) {
+      await tab2.engine.submitAttempt({
+        drillId: drill.drillId,
+        result: "hit",
+        raw: { kind: "manual", choice: "hit" },
+      });
+    }
+    await tab2.engine.endSession();
+
+    const progressOnDisk =
+      webTab(shared).songs.get(b2.tracks[1]!.spotifyTrackId)?.completionRatio ??
+      0;
+    expect(progressOnDisk).toBeGreaterThan(0);
+
+    tab1.importTargets.importPicked(b1, [b1.tracks[2]!.spotifyTrackId]);
+
+    const after = webTab(shared);
+    expect(after.ledger.songProgress(b2.tracks[1]!.spotifyTrackId)).toBe(
+      progressOnDisk,
+    );
+    expect(after.songs.list().map((s) => s.spotifyTrackId)).toEqual(
+      expect.arrayContaining([
+        b1.tracks[0]!.spotifyTrackId,
+        b2.tracks[1]!.spotifyTrackId,
+        b1.tracks[2]!.spotifyTrackId,
+      ]),
+    );
+  });
+
+  it("mergeMotivationStates keeps the higher peer-tab song ratio", () => {
+    const disk: MotivationState = {
+      ...initialMotivationState("2026-12-04"),
+      songCompletion: { "song-b": 0.25 },
+    };
+    const local: MotivationState = {
+      ...initialMotivationState("2026-12-04"),
+      songCompletion: { "song-a": 0.1 },
+    };
+    expect(mergeMotivationStates(disk, local).songCompletion).toEqual({
+      "song-b": 0.25,
+      "song-a": 0.1,
+    });
   });
 });

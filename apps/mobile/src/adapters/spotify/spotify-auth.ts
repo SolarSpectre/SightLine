@@ -17,6 +17,8 @@ export type SpotifyAuth = {
   isAuthorized(): Promise<boolean>;
   accessToken(): Promise<string>;
   refreshAfterRejection(rejectedAccessToken: string): Promise<string>;
+  /** Monotonic session id; bumps on connect start/save and disconnect. */
+  authSession(): number;
 };
 
 export const SPOTIFY_TOKEN_URL = "https://accounts.spotify.com/api/token";
@@ -40,8 +42,10 @@ export function createSpotifyAuth(deps: {
   let authGeneration = 0;
 
   async function connect(): Promise<void> {
-    // Invalidate refreshes that started before consent opens.
+    // Invalidate refreshes that started before consent opens, and drop any
+    // stale single-flight gate so B cannot inherit A's pending promise.
     authGeneration += 1;
+    inFlightRefresh = null;
     const generation = authGeneration;
 
     const pkce = await createPkcePair(deps.pkceCrypto);
@@ -139,8 +143,11 @@ export function createSpotifyAuth(deps: {
         deps.now(),
         current.refreshToken,
       );
-      await commitRefreshWrite(generation, current, () =>
-        deps.tokenStore.save(tokens),
+      await commitRefreshWrite(
+        generation,
+        current,
+        () => deps.tokenStore.save(tokens),
+        tokens,
       );
       return tokens.accessToken;
     }
@@ -159,11 +166,14 @@ export function createSpotifyAuth(deps: {
   /**
    * Save or clear only if this refresh still owns the auth generation and the
    * store still holds the refresh token we started with (Account B safe).
+   * Re-checks after the await so an async TokenStore.save cannot resurrect
+   * tokens after Disconnect (SecureStore TOCTOU).
    */
   async function commitRefreshWrite(
     generation: number,
     startedWith: SpotifyTokens,
     write: () => Promise<void>,
+    written?: SpotifyTokens,
   ): Promise<void> {
     if (generation !== authGeneration) {
       throw new SpotifyError({ kind: "not_authorized" });
@@ -176,6 +186,19 @@ export function createSpotifyAuth(deps: {
       throw new SpotifyError({ kind: "not_authorized" });
     }
     await write();
+    if (generation !== authGeneration) {
+      if (written) {
+        const after = await deps.tokenStore.load();
+        // Undo only our resurrected write — never clear a newer account.
+        if (
+          after?.accessToken === written.accessToken &&
+          after.refreshToken === written.refreshToken
+        ) {
+          await deps.tokenStore.clear();
+        }
+      }
+      throw new SpotifyError({ kind: "not_authorized" });
+    }
   }
 
   async function loadOrReject(): Promise<SpotifyTokens> {
@@ -204,6 +227,7 @@ export function createSpotifyAuth(deps: {
     isAuthorized: async () => (await deps.tokenStore.load()) !== null,
     accessToken,
     refreshAfterRejection,
+    authSession: () => authGeneration,
   };
 }
 

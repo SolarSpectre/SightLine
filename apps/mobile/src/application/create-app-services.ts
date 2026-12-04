@@ -83,6 +83,15 @@ export function createAppServices(
     if (diskLearner) {
       learner.replaceSnapshot(mergeLearnerSnapshots(diskLearner, learner.get()));
     }
+    // Pull peer-tab motivation before write so an older tab's import cannot
+    // zero song progress another tab just earned.
+    const diskMotivation = sync.cacheGet<MotivationState>("motivation");
+    if (diskMotivation) {
+      ledger.replaceState(
+        mergeMotivationStates(diskMotivation, ledger.getState()),
+      );
+      ledger.today();
+    }
     // Pull peer-tab imports before write so an older empty tab cannot wipe songs.
     const diskSongs = sync.cacheGet<SongTarget[]>("songTargets") ?? [];
     const mergedSongs = persistableSongTargets(
@@ -106,7 +115,9 @@ export function createAppServices(
       // Pull peer-tab motivation before apply so later persist does not clobber.
       const diskMotivation = sync.cacheGet<MotivationState>("motivation");
       if (diskMotivation) {
-        ledger.replaceState(diskMotivation);
+        ledger.replaceState(
+          mergeMotivationStates(diskMotivation, ledger.getState()),
+        );
         ledger.today();
       }
       // Enqueue first: a storage failure must not leave ledger ahead of disk.
@@ -203,13 +214,71 @@ export function mergeSongTargets(
   return out;
 }
 
-/** Drop records that would fail SyncStore's songTargets shape (empty title/id). */
+/**
+ * Union peer-tab motivation: keep the higher song ratio / daily minutes so an
+ * older tab's import cannot zero progress another tab just earned.
+ * Song ratios always merge; daily/streak only max when both tabs share a day
+ * (a day-rolled local must not resurrect yesterday's streak from disk).
+ */
+export function mergeMotivationStates(
+  disk: MotivationState,
+  local: MotivationState,
+): MotivationState {
+  const songCompletion: Record<string, number> = { ...disk.songCompletion };
+  for (const [id, ratio] of Object.entries(local.songCompletion)) {
+    songCompletion[id] = Math.max(songCompletion[id] ?? 0, ratio);
+  }
+
+  if (disk.daily.date === local.daily.date) {
+    const completedMinutes = Math.max(
+      disk.daily.completedMinutes,
+      local.daily.completedMinutes,
+    );
+    const lastMetDate =
+      disk.streak.lastMetDate == null
+        ? local.streak.lastMetDate
+        : local.streak.lastMetDate == null
+          ? disk.streak.lastMetDate
+          : disk.streak.lastMetDate > local.streak.lastMetDate
+            ? disk.streak.lastMetDate
+            : local.streak.lastMetDate;
+    return {
+      daily: {
+        ...local.daily,
+        completedMinutes,
+        met:
+          disk.daily.met ||
+          local.daily.met ||
+          completedMinutes >= local.daily.goalMinutes,
+      },
+      streak: {
+        current: Math.max(disk.streak.current, local.streak.current),
+        best: Math.max(disk.streak.best, local.streak.best),
+        lastMetDate,
+      },
+      songCompletion,
+    };
+  }
+
+  // Different calendar days: prefer the newer day's daily/streak.
+  const newer = local.daily.date > disk.daily.date ? local : disk;
+  return {
+    daily: { ...newer.daily },
+    streak: { ...newer.streak },
+    songCompletion,
+  };
+}
+
+/** Drop records that would fail SyncStore's songTargets shape. */
 export function persistableSongTargets(
   targets: readonly SongTarget[],
 ): SongTarget[] {
   return targets.filter(
     (song) =>
-      song.spotifyTrackId.trim().length > 0 && song.title.trim().length > 0,
+      song.spotifyTrackId.trim().length > 0 &&
+      song.title.trim().length > 0 &&
+      Number.isFinite(song.durationMs) &&
+      song.durationMs >= 0,
   );
 }
 

@@ -127,6 +127,8 @@ function parseTrack(raw: unknown): SpotifyTrackMeta | null {
     !isNonEmptyString(uri) ||
     typeof name !== "string" ||
     typeof duration_ms !== "number" ||
+    !Number.isFinite(duration_ms) ||
+    duration_ms < 0 ||
     !Array.isArray(artists)
   ) {
     return null;

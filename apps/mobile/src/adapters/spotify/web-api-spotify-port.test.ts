@@ -698,6 +698,20 @@ describe("error mapping", () => {
       "Clair de Lune",
     ]);
   });
+
+  it("drops tracks with a negative duration_ms instead of poisoning SyncStore", async () => {
+    const { port } = buildLivePort({
+      api: [
+        page([
+          { track: wireTrack("ok", { duration_ms: 120_000 }) },
+          { track: wireTrack("neg", { duration_ms: -1 }) },
+        ]),
+      ],
+    });
+
+    const tracks = await port.fetchLiked(10);
+    expect(tracks.map((t) => t.spotifyTrackId)).toEqual(["ok"]);
+  });
 });
 
 describe("playback", () => {
