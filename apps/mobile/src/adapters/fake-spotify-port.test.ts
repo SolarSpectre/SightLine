@@ -1,19 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { isSpotifyError, type SpotifyFailure } from "../domain";
 import { FakeSpotifyPort } from "./fake-spotify-port";
-
-async function failureOf(promise: Promise<unknown>): Promise<SpotifyFailure> {
-  const error = await promise.then(
-    () => {
-      throw new Error("expected a rejection");
-    },
-    (e: unknown) => e,
-  );
-  if (!isSpotifyError(error)) {
-    throw error;
-  }
-  return error.failure;
-}
+import { failureOf } from "./spotify/test-support";
 
 describe("FakeSpotifyPort", () => {
   it("rejects the next call once with the failure given to failNext", async () => {
