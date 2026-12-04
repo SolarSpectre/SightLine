@@ -38,3 +38,9 @@ export type {
   SyncCacheKey,
   SyncCacheSchema,
 } from "./sync-store/persisted-shapes";
+export {
+  FakeSpotifyPort,
+  DEMO_SPOTIFY_LIBRARY,
+  type FakeSpotifyLibrary,
+} from "./fake-spotify-port";
+export { InMemorySongTargetStore } from "./in-memory-song-target-store";

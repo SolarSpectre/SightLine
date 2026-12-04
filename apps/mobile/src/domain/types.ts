@@ -45,16 +45,17 @@ export type LearnerSnapshot = {
   dailyGoalMinutes: number;
 };
 
-export type SongTarget = {
-  spotifyTrackId: string;
-  title: string;
-  artists: string[];
-  imageUrl?: string;
-  durationMs: number;
-  source: "liked" | "playlist";
-  playlistId?: string;
+export type SongSource =
+  | { kind: "liked" }
+  | { kind: "playlist"; playlistId: string };
+
+/** What a SongTargetStore persists. It has no progress field. */
+export type SongTargetRecord = SpotifyTrackMeta & { source: SongSource };
+
+export type SongTarget = SongTargetRecord & {
+  /** Derived from completionRatio by practiceStatusFor. Nothing writes it. */
   practiceStatus: "queued" | "active" | "finished";
-  /** 0..1; owned by MotivationLedger updates via events. */
+  /** 0..1; read from MotivationLedger at read time. */
   completionRatio: number;
 };
 
@@ -166,13 +167,27 @@ export type MotivationState = {
   songCompletion: Record<string, number>;
 };
 
+/** Pitch class 0..11 with 0 = C, as Spotify reports keys. */
+export type SongKey = { pitchClass: number; mode: "major" | "minor" };
+
 /** Spotify track metadata as seen by ports (adapters map API → this). */
 export type SpotifyTrackMeta = {
   spotifyTrackId: string;
+  /** `spotify:track:<id>`. Opens the track in Spotify. Never an audio URL. */
+  uri: string;
   title: string;
   artists: string[];
   imageUrl?: string;
   durationMs: number;
+  key?: SongKey;
+  tempoBpm?: number;
+};
+
+export type SpotifyPlaylistMeta = {
+  playlistId: string;
+  name: string;
+  imageUrl?: string;
+  trackCount: number;
 };
 
 export type PracticeMode = "sight_reading" | "theory" | "song_linked";
