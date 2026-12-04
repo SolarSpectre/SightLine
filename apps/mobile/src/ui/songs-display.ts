@@ -41,7 +41,20 @@ export function songProgressLabel(
   }
 }
 
-const PITCH_CLASS_NAMES = ["C", "D♭", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
+const PITCH_CLASS_NAMES = [
+  "C",
+  "D♭",
+  "D",
+  "E♭",
+  "E",
+  "F",
+  "F♯",
+  "G",
+  "A♭",
+  "A",
+  "B♭",
+  "B",
+];
 
 /** "D major · 120 BPM", or whichever half is known, or null. */
 export function keyTempoLabel(

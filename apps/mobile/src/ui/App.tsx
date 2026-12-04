@@ -53,7 +53,6 @@ export default function App() {
     setBusy(false);
   }
 
-  /** Where a finished or abandoned session returns: its song's list, or home. */
   function afterSessionPhase(
     instrument: Instrument,
     session: PracticeSession,

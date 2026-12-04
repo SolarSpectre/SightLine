@@ -7,7 +7,11 @@ import type { SpotifyPort } from "../../ports";
 import { NO_PLAYBACK, type SpotifyPlayback } from "./deep-link-playback";
 import type { AuthBrowser, PkceCrypto } from "./pkce";
 import { createSpotifyAuth } from "./spotify-auth";
-import { createSpotifyHttp, SPOTIFY_API_BASE, type FetchLike } from "./spotify-http";
+import {
+  createSpotifyHttp,
+  SPOTIFY_API_BASE,
+  type FetchLike,
+} from "./spotify-http";
 import {
   parseCurrentUserId,
   parsePage,
@@ -37,7 +41,9 @@ export type WebApiSpotifyPortDeps = {
 };
 
 /** Spotify Web API port. Imports nothing from Expo or React Native. */
-export function createWebApiSpotifyPort(deps: WebApiSpotifyPortDeps): SpotifyPort {
+export function createWebApiSpotifyPort(
+  deps: WebApiSpotifyPortDeps,
+): SpotifyPort {
   const auth = createSpotifyAuth(deps);
   const http = createSpotifyHttp({
     fetch: deps.fetch,
@@ -47,7 +53,7 @@ export function createWebApiSpotifyPort(deps: WebApiSpotifyPortDeps): SpotifyPor
   });
   const playback = deps.playback ?? NO_PLAYBACK;
 
-  /** Follows `next` until `max` items, a repeated URL, or MAX_PAGES. The bearer token never leaves SPOTIFY_API_BASE. */
+  /** The bearer token never leaves SPOTIFY_API_BASE. */
   async function collect<T>(
     firstUrl: string,
     parseItem: (raw: unknown) => T | null,
@@ -85,7 +91,9 @@ export function createWebApiSpotifyPort(deps: WebApiSpotifyPortDeps): SpotifyPor
     );
   }
 
-  async function fetchPlaylistTracks(playlistId: string): Promise<SpotifyTrackMeta[]> {
+  async function fetchPlaylistTracks(
+    playlistId: string,
+  ): Promise<SpotifyTrackMeta[]> {
     const seenIds = new Set<string>();
     return collect(
       `${SPOTIFY_API_BASE}/playlists/${encodeURIComponent(playlistId)}/items?limit=${PAGE_SIZE}`,
@@ -103,7 +111,9 @@ export function createWebApiSpotifyPort(deps: WebApiSpotifyPortDeps): SpotifyPor
 
   /** Asks for the user id on every call, so a reconnect as another account never filters by a stale id. */
   async function listPlaylists(): Promise<SpotifyPlaylistMeta[]> {
-    const userId = parseCurrentUserId(await http.getJson(`${SPOTIFY_API_BASE}/me`));
+    const userId = parseCurrentUserId(
+      await http.getJson(`${SPOTIFY_API_BASE}/me`),
+    );
     return collect(
       `${SPOTIFY_API_BASE}/me/playlists?limit=${PAGE_SIZE}`,
       (raw) => parsePlaylist(raw, userId),

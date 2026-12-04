@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { keyTempoLabel, songProgressLabel, spotifyFailureMessage } from "./songs-display";
+import {
+  keyTempoLabel,
+  songProgressLabel,
+  spotifyFailureMessage,
+} from "./songs-display";
 
 describe("spotifyFailureMessage", () => {
   it("stays quiet when the learner cancels consent", () => {
@@ -19,23 +23,35 @@ describe("spotifyFailureMessage", () => {
 
 describe("songProgressLabel", () => {
   it("labels each practice status", () => {
-    expect(songProgressLabel({ practiceStatus: "queued", completionRatio: 0 })).toBe("Not started");
-    expect(songProgressLabel({ practiceStatus: "active", completionRatio: 0.25 })).toBe("25% learned");
-    expect(songProgressLabel({ practiceStatus: "finished", completionRatio: 1 })).toBe("Finished");
+    expect(
+      songProgressLabel({ practiceStatus: "queued", completionRatio: 0 }),
+    ).toBe("Not started");
+    expect(
+      songProgressLabel({ practiceStatus: "active", completionRatio: 0.25 }),
+    ).toBe("25% learned");
+    expect(
+      songProgressLabel({ practiceStatus: "finished", completionRatio: 1 }),
+    ).toBe("Finished");
   });
 
   it("never shows 0% or 100% for a song still in progress", () => {
-    expect(songProgressLabel({ practiceStatus: "active", completionRatio: 0.001 })).toBe("1% learned");
-    expect(songProgressLabel({ practiceStatus: "active", completionRatio: 0.999 })).toBe("99% learned");
+    expect(
+      songProgressLabel({ practiceStatus: "active", completionRatio: 0.001 }),
+    ).toBe("1% learned");
+    expect(
+      songProgressLabel({ practiceStatus: "active", completionRatio: 0.999 }),
+    ).toBe("99% learned");
   });
 });
 
 describe("keyTempoLabel", () => {
   it("joins key and tempo, or shows whichever is known", () => {
-    expect(keyTempoLabel({ key: { pitchClass: 2, mode: "major" }, tempoBpm: 120 })).toBe(
-      "D major · 120 BPM",
+    expect(
+      keyTempoLabel({ key: { pitchClass: 2, mode: "major" }, tempoBpm: 120 }),
+    ).toBe("D major · 120 BPM");
+    expect(keyTempoLabel({ key: { pitchClass: 9, mode: "minor" } })).toBe(
+      "A minor",
     );
-    expect(keyTempoLabel({ key: { pitchClass: 9, mode: "minor" } })).toBe("A minor");
     expect(keyTempoLabel({})).toBeNull();
   });
 });

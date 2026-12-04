@@ -32,27 +32,105 @@ function demoTrack(
   };
 }
 
-const odeToJoy = demoTrack(1, "Ode to Joy", "Ludwig van Beethoven", 2.5, { pitchClass: 2, mode: "major" }, 120);
-const twinkle = demoTrack(2, "Twinkle, Twinkle, Little Star", "Traditional", 1.5, { pitchClass: 0, mode: "major" }, 100);
-const canon = demoTrack(3, "Canon in D", "Johann Pachelbel", 5, { pitchClass: 2, mode: "major" }, 60);
-const furElise = demoTrack(4, "Für Elise", "Ludwig van Beethoven", 3, { pitchClass: 9, mode: "minor" }, 72);
-const amazingGrace = demoTrack(5, "Amazing Grace", "Traditional", 3.5, { pitchClass: 7, mode: "major" }, 80);
-const greensleeves = demoTrack(6, "Greensleeves", "Traditional", 3, { pitchClass: 4, mode: "minor" }, 90);
-const minuetInG = demoTrack(7, "Minuet in G", "Christian Petzold", 2, { pitchClass: 7, mode: "major" }, 116);
-const gymnopedie = demoTrack(8, "Gymnopédie No. 1", "Erik Satie", 3.5, { pitchClass: 2, mode: "major" }, 70);
-const scarborough = demoTrack(9, "Scarborough Fair", "Traditional", 3, { pitchClass: 2, mode: "minor" }, 92);
-const clairDeLune = demoTrack(10, "Clair de Lune", "Claude Debussy", 5, { pitchClass: 1, mode: "major" }, 66);
+const odeToJoy = demoTrack(
+  1,
+  "Ode to Joy",
+  "Ludwig van Beethoven",
+  2.5,
+  { pitchClass: 2, mode: "major" },
+  120,
+);
+const twinkle = demoTrack(
+  2,
+  "Twinkle, Twinkle, Little Star",
+  "Traditional",
+  1.5,
+  { pitchClass: 0, mode: "major" },
+  100,
+);
+const canon = demoTrack(
+  3,
+  "Canon in D",
+  "Johann Pachelbel",
+  5,
+  { pitchClass: 2, mode: "major" },
+  60,
+);
+const furElise = demoTrack(
+  4,
+  "Für Elise",
+  "Ludwig van Beethoven",
+  3,
+  { pitchClass: 9, mode: "minor" },
+  72,
+);
+const amazingGrace = demoTrack(
+  5,
+  "Amazing Grace",
+  "Traditional",
+  3.5,
+  { pitchClass: 7, mode: "major" },
+  80,
+);
+const greensleeves = demoTrack(
+  6,
+  "Greensleeves",
+  "Traditional",
+  3,
+  { pitchClass: 4, mode: "minor" },
+  90,
+);
+const minuetInG = demoTrack(
+  7,
+  "Minuet in G",
+  "Christian Petzold",
+  2,
+  { pitchClass: 7, mode: "major" },
+  116,
+);
+const gymnopedie = demoTrack(
+  8,
+  "Gymnopédie No. 1",
+  "Erik Satie",
+  3.5,
+  { pitchClass: 2, mode: "major" },
+  70,
+);
+const scarborough = demoTrack(
+  9,
+  "Scarborough Fair",
+  "Traditional",
+  3,
+  { pitchClass: 2, mode: "minor" },
+  92,
+);
+const clairDeLune = demoTrack(
+  10,
+  "Clair de Lune",
+  "Claude Debussy",
+  5,
+  { pitchClass: 1, mode: "major" },
+  66,
+);
 
 /** Public-domain titles with key and tempo filled in and no image URLs, so the demo makes no network request. */
 export const DEMO_SPOTIFY_LIBRARY: FakeSpotifyLibrary = {
   liked: [odeToJoy, canon, furElise, amazingGrace, gymnopedie, twinkle],
   playlists: [
     {
-      playlist: { playlistId: "demo-playlist-piano", name: "Piano warm-ups", trackCount: 5 },
+      playlist: {
+        playlistId: "demo-playlist-piano",
+        name: "Piano warm-ups",
+        trackCount: 5,
+      },
       tracks: [twinkle, minuetInG, furElise, gymnopedie, clairDeLune],
     },
     {
-      playlist: { playlistId: "demo-playlist-choir", name: "Choir set", trackCount: 4 },
+      playlist: {
+        playlistId: "demo-playlist-choir",
+        name: "Choir set",
+        trackCount: 4,
+      },
       tracks: [amazingGrace, scarborough, greensleeves, odeToJoy],
     },
   ],
@@ -63,7 +141,9 @@ export class FakeSpotifyPort implements SpotifyPort {
   private authorized = false;
   private pendingFailure: SpotifyFailure | null = null;
 
-  constructor(private readonly library: FakeSpotifyLibrary = DEMO_SPOTIFY_LIBRARY) {}
+  constructor(
+    private readonly library: FakeSpotifyLibrary = DEMO_SPOTIFY_LIBRARY,
+  ) {}
 
   /** The next port call rejects with this failure, once. */
   failNext(failure: SpotifyFailure): void {

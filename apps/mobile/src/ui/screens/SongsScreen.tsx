@@ -8,7 +8,11 @@ import {
   Text,
   View,
 } from "react-native";
-import type { AppServices, BrowsedTracks, ImportTargets } from "../../application";
+import type {
+  AppServices,
+  BrowsedTracks,
+  ImportTargets,
+} from "../../application";
 import {
   isSpotifyError,
   type SongSource,
@@ -18,7 +22,11 @@ import {
 } from "../../domain";
 import type { SpotifyPort } from "../../ports";
 import { ProgressBar } from "../components/ProgressBar";
-import { keyTempoLabel, songProgressLabel, spotifyFailureMessage } from "../songs-display";
+import {
+  keyTempoLabel,
+  songProgressLabel,
+  spotifyFailureMessage,
+} from "../songs-display";
 import { colors, space } from "../theme";
 
 type Props = {
@@ -47,7 +55,9 @@ export function SongsScreen({ services, busy, onPractice, onBack }: Props) {
   const port = spotify.port;
   const isDemo = spotify.mode === "demo";
   const [targets, setTargets] = useState(() => songs.list());
-  const [connection, setConnection] = useState<Connection>({ kind: "checking" });
+  const [connection, setConnection] = useState<Connection>({
+    kind: "checking",
+  });
   const [browse, setBrowse] = useState<Browse>({ kind: "idle" });
   const [notice, setNotice] = useState<Notice | null>(null);
   const [canOpenInSpotify, setCanOpenInSpotify] = useState(false);
@@ -92,7 +102,11 @@ export function SongsScreen({ services, busy, onPractice, onBack }: Props) {
       (error: unknown) => {
         if (active) {
           const { signedOut, notice: failure } = failureNotice(error);
-          setConnection(signedOut ? { kind: "disconnected" } : { kind: "connected", playlists: [] });
+          setConnection(
+            signedOut
+              ? { kind: "disconnected" }
+              : { kind: "connected", playlists: [] },
+          );
           setNotice(failure);
         }
       },
@@ -168,7 +182,9 @@ export function SongsScreen({ services, busy, onPractice, onBack }: Props) {
     if (browse.kind !== "ready" || browse.picked.size === 0) {
       return;
     }
-    const added = importTargets.importPicked(browse.browsed, [...browse.picked]);
+    const added = importTargets.importPicked(browse.browsed, [
+      ...browse.picked,
+    ]);
     setTargets(songs.list());
     setBrowse({ ...browse, picked: new Set() });
     setNotice({
@@ -204,13 +220,17 @@ export function SongsScreen({ services, busy, onPractice, onBack }: Props) {
         ) : null}
       </View>
       <Text style={styles.sub}>
-        Pick songs to work toward. Every song session moves one closer to finished.
+        Pick songs to work toward. Every song session moves one closer to
+        finished.
       </Text>
 
       {notice ? (
         <Text
           accessibilityLiveRegion="polite"
-          style={[styles.notice, notice.tone === "error" ? styles.noticeError : styles.noticeInfo]}
+          style={[
+            styles.notice,
+            notice.tone === "error" ? styles.noticeError : styles.noticeInfo,
+          ]}
         >
           {notice.text}
         </Text>
@@ -218,7 +238,9 @@ export function SongsScreen({ services, busy, onPractice, onBack }: Props) {
 
       <Text style={styles.section}>Finish these songs</Text>
       {targets.length === 0 ? (
-        <Text style={styles.muted}>No songs yet. Add a few from {libraryName} below.</Text>
+        <Text style={styles.muted}>
+          No songs yet. Add a few from {libraryName} below.
+        </Text>
       ) : (
         targets.map((target) => (
           <SongTargetRow
@@ -242,7 +264,9 @@ export function SongsScreen({ services, busy, onPractice, onBack }: Props) {
             }}
             style={({ pressed }) => [styles.cta, pressed && styles.pressed]}
           >
-            <Text style={styles.ctaText}>{isDemo ? "Open demo library" : "Connect Spotify"}</Text>
+            <Text style={styles.ctaText}>
+              {isDemo ? "Open demo library" : "Connect Spotify"}
+            </Text>
           </Pressable>
           <Text style={styles.fine}>
             {isDemo
@@ -258,14 +282,20 @@ export function SongsScreen({ services, busy, onPractice, onBack }: Props) {
         <View style={styles.waiting}>
           <ActivityIndicator color={colors.accent} />
           <Text style={styles.muted}>
-            {connection.kind === "connecting" ? "Waiting for Spotify…" : "Loading your library…"}
+            {connection.kind === "connecting"
+              ? "Waiting for Spotify…"
+              : "Loading your library…"}
           </Text>
         </View>
       ) : null}
 
       {connection.kind === "connected" ? (
         <View style={styles.library}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chips}
+          >
             <SourceChip
               label="Liked songs"
               selected={isSelected(browse, { kind: "liked" })}
@@ -277,22 +307,33 @@ export function SongsScreen({ services, busy, onPractice, onBack }: Props) {
               <SourceChip
                 key={playlist.playlistId}
                 label={`${playlist.name} · ${playlist.trackCount}`}
-                selected={isSelected(browse, { kind: "playlist", playlistId: playlist.playlistId })}
+                selected={isSelected(browse, {
+                  kind: "playlist",
+                  playlistId: playlist.playlistId,
+                })}
                 onPress={() => {
-                  void openSource({ kind: "playlist", playlistId: playlist.playlistId });
+                  void openSource({
+                    kind: "playlist",
+                    playlistId: playlist.playlistId,
+                  });
                 }}
               />
             ))}
           </ScrollView>
 
           {browse.kind === "loading" ? (
-            <ActivityIndicator color={colors.accent} style={styles.browseSpinner} />
+            <ActivityIndicator
+              color={colors.accent}
+              style={styles.browseSpinner}
+            />
           ) : null}
 
           {browse.kind === "ready" ? (
             <>
               {browse.browsed.tracks.length === 0 ? (
-                <Text style={styles.muted}>No tracks here that Sightline can use.</Text>
+                <Text style={styles.muted}>
+                  No tracks here that Sightline can use.
+                </Text>
               ) : (
                 browse.browsed.tracks.map((track) => (
                   <PickRow
@@ -348,7 +389,10 @@ async function loadLibrary(port: SpotifyPort, importTargets: ImportTargets) {
   return { playlists, liked };
 }
 
-function failureNotice(error: unknown): { signedOut: boolean; notice: Notice | null } {
+function failureNotice(error: unknown): {
+  signedOut: boolean;
+  notice: Notice | null;
+} {
   if (!isSpotifyError(error)) {
     throw error;
   }
@@ -361,11 +405,18 @@ function failureNotice(error: unknown): { signedOut: boolean; notice: Notice | n
 
 function isSelected(browse: Browse, source: SongSource): boolean {
   const current =
-    browse.kind === "loading" ? browse.source : browse.kind === "ready" ? browse.browsed.source : null;
+    browse.kind === "loading"
+      ? browse.source
+      : browse.kind === "ready"
+        ? browse.browsed.source
+        : null;
   if (!current || current.kind !== source.kind) {
     return false;
   }
-  return current.kind === "liked" || (source.kind === "playlist" && current.playlistId === source.playlistId);
+  return (
+    current.kind === "liked" ||
+    (source.kind === "playlist" && current.playlistId === source.playlistId)
+  );
 }
 
 function SongTargetRow({
@@ -400,7 +451,10 @@ function SongTargetRow({
           accessibilityLabel={`Practice ${target.title}`}
           disabled={busy}
           onPress={onPractice}
-          style={({ pressed }) => [styles.practice, (pressed || busy) && styles.pressed]}
+          style={({ pressed }) => [
+            styles.practice,
+            (pressed || busy) && styles.pressed,
+          ]}
         >
           <Text style={styles.practiceText}>
             {target.practiceStatus === "finished" ? "Again" : "Practice"}
@@ -410,7 +464,10 @@ function SongTargetRow({
       <ProgressBar ratio={target.completionRatio} />
       <View style={styles.cardBottom}>
         <Text
-          style={[styles.progressLabel, target.practiceStatus === "finished" && styles.finished]}
+          style={[
+            styles.progressLabel,
+            target.practiceStatus === "finished" && styles.finished,
+          ]}
         >
           {songProgressLabel(target)}
         </Text>
@@ -444,12 +501,17 @@ function PickRow({
       onPress={onToggle}
       style={({ pressed }) => [styles.pickRow, pressed && styles.pressed]}
     >
-      <View style={[styles.checkbox, (picked || imported) && styles.checkboxOn]}>
+      <View
+        style={[styles.checkbox, (picked || imported) && styles.checkboxOn]}
+      >
         {picked || imported ? <Text style={styles.checkmark}>✓</Text> : null}
       </View>
       <Artwork track={track} />
       <View style={styles.trackText}>
-        <Text style={[styles.trackTitle, imported && styles.dimmed]} numberOfLines={1}>
+        <Text
+          style={[styles.trackTitle, imported && styles.dimmed]}
+          numberOfLines={1}
+        >
           {track.title}
         </Text>
         <Text style={styles.trackMeta} numberOfLines={1}>
@@ -477,16 +539,29 @@ function SourceChip({
       onPress={onPress}
       style={[styles.chip, selected && styles.chipSelected]}
     >
-      <Text style={[styles.chipText, selected && styles.chipTextSelected]} numberOfLines={1}>
+      <Text
+        style={[styles.chipText, selected && styles.chipTextSelected]}
+        numberOfLines={1}
+      >
         {label}
       </Text>
     </Pressable>
   );
 }
 
-function Artwork({ track }: { track: Pick<SpotifyTrackMeta, "imageUrl" | "title"> }) {
+function Artwork({
+  track,
+}: {
+  track: Pick<SpotifyTrackMeta, "imageUrl" | "title">;
+}) {
   if (track.imageUrl) {
-    return <Image source={{ uri: track.imageUrl }} style={styles.artwork} accessibilityIgnoresInvertColors />;
+    return (
+      <Image
+        source={{ uri: track.imageUrl }}
+        style={styles.artwork}
+        accessibilityIgnoresInvertColors
+      />
+    );
   }
   return (
     <View style={[styles.artwork, styles.artworkPlaceholder]}>

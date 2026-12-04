@@ -11,7 +11,11 @@ async function setup() {
   const spotify = new FakeSpotifyPort();
   await spotify.authorize();
   const songs = new InMemorySongTargetStore({ progressOf: () => 0 });
-  return { spotify, songs, importTargets: createImportTargets({ spotify, songs }) };
+  return {
+    spotify,
+    songs,
+    importTargets: createImportTargets({ spotify, songs }),
+  };
 }
 
 const [choirSet] = DEMO_SPOTIFY_LIBRARY.playlists.slice(1);
@@ -49,7 +53,10 @@ describe("createImportTargets", () => {
 
   it("stores a playlist import with its playlist id", async () => {
     const { songs, importTargets } = await setup();
-    const source = { kind: "playlist", playlistId: choirSet!.playlist.playlistId } as const;
+    const source = {
+      kind: "playlist",
+      playlistId: choirSet!.playlist.playlistId,
+    } as const;
     const browsed = await importTargets.browse(source);
 
     importTargets.importPicked(browsed, [browsed.tracks[0]!.spotifyTrackId]);

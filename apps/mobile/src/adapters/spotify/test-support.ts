@@ -35,7 +35,10 @@ export function scriptedFetch(script: { token?: Responder; api?: Responder }) {
       body: init?.body,
     };
     requests.push(request);
-    const reply = answer(url === SPOTIFY_TOKEN_URL ? script.token : script.api, request);
+    const reply = answer(
+      url === SPOTIFY_TOKEN_URL ? script.token : script.api,
+      request,
+    );
     if ("networkError" in reply) {
       throw new TypeError("Network request failed");
     }
@@ -65,7 +68,10 @@ export function scriptedFetch(script: { token?: Responder; api?: Responder }) {
   };
 }
 
-function answer(responder: Responder | undefined, request: RecordedRequest): Reply {
+function answer(
+  responder: Responder | undefined,
+  request: RecordedRequest,
+): Reply {
   if (typeof responder === "function") {
     return responder(request);
   }
@@ -76,8 +82,10 @@ function answer(responder: Responder | undefined, request: RecordedRequest): Rep
   return next;
 }
 
+export const CLOCK_START_MS = Date.parse("2026-12-04T12:00:00.000Z");
+
 /** `sleep` advances `now` and records the wait, so backoff runs instantly and exactly. */
-export function fakeClock(startMs = Date.parse("2026-12-04T12:00:00.000Z")) {
+export function fakeClock(startMs = CLOCK_START_MS) {
   let nowMs = startMs;
   const waits: number[] = [];
   return {
@@ -90,7 +98,9 @@ export function fakeClock(startMs = Date.parse("2026-12-04T12:00:00.000Z")) {
   };
 }
 
-export async function failureOf(promise: Promise<unknown>): Promise<SpotifyFailure> {
+export async function failureOf(
+  promise: Promise<unknown>,
+): Promise<SpotifyFailure> {
   return (await spotifyErrorOf(promise)).failure;
 }
 
@@ -123,7 +133,10 @@ export const rfc7636Crypto: PkceCrypto = {
       : Uint8Array.from({ length }, (_, i) => i),
   sha256: async (input) =>
     new Uint8Array(
-      await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(input)),
+      await globalThis.crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(input),
+      ),
     ),
 };
 
@@ -140,13 +153,22 @@ export function stubBrowser(
       const state = queryParam(authUrl, "state");
       switch (outcome) {
         case "approve":
-          return { kind: "redirect", url: `${redirectUri}?code=auth-code-1&state=${state}` };
+          return {
+            kind: "redirect",
+            url: `${redirectUri}?code=auth-code-1&state=${state}`,
+          };
         case "cancel":
           return { kind: "cancelled" };
         case "deny":
-          return { kind: "redirect", url: `${redirectUri}?error=access_denied&state=${state}` };
+          return {
+            kind: "redirect",
+            url: `${redirectUri}?error=access_denied&state=${state}`,
+          };
         case "wrong_state":
-          return { kind: "redirect", url: `${redirectUri}?code=auth-code-1&state=forged` };
+          return {
+            kind: "redirect",
+            url: `${redirectUri}?code=auth-code-1&state=forged`,
+          };
       }
     },
   };
@@ -249,7 +271,9 @@ export function libraryApi(library: FakeSpotifyLibrary) {
     }
     if (path === "/me/tracks") {
       const limit = Number(queryParam(request.url, "limit"));
-      return page(library.liked.slice(0, limit).map((t) => ({ track: toWire(t) })));
+      return page(
+        library.liked.slice(0, limit).map((t) => ({ track: toWire(t) })),
+      );
     }
     if (path === "/me/playlists") {
       return page(
@@ -264,12 +288,18 @@ export function libraryApi(library: FakeSpotifyLibrary) {
     }
     const match = /^\/playlists\/([^/]+)\/items$/.exec(path ?? "");
     const entry = library.playlists.find(
-      ({ playlist }) => playlist.playlistId === decodeURIComponent(match?.[1] ?? ""),
+      ({ playlist }) =>
+        playlist.playlistId === decodeURIComponent(match?.[1] ?? ""),
     );
     if (entry) {
-      return page(entry.tracks.map((t) => ({ item: toWire(t), is_local: false })));
+      return page(
+        entry.tracks.map((t) => ({ item: toWire(t), is_local: false })),
+      );
     }
-    return { status: 404, json: { error: { status: 404, message: "Not found" } } };
+    return {
+      status: 404,
+      json: { error: { status: 404, message: "Not found" } },
+    };
   };
 }
 

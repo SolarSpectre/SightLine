@@ -33,7 +33,7 @@ export const BACKOFF_BASE_MS = 500;
 const DEFAULT_RETRY_AFTER_MS = 1_000;
 const RETRYABLE_STATUSES = new Set([500, 502, 503, 504]);
 
-/** The only retry loop in the Spotify adapter. One retry counter per call. */
+/** The only retry loop in the Spotify adapter. */
 export function createSpotifyHttp(deps: {
   fetch: FetchLike;
   tokens: AccessTokenSource;
@@ -87,9 +87,15 @@ export function createSpotifyHttp(deps: {
         if (isQuotaExceeded(await response.json().catch(() => null))) {
           throw new SpotifyError({ kind: "quota_exceeded" });
         }
-        const waitMs = retryAfterMs(response.headers.get("Retry-After"), deps.now());
+        const waitMs = retryAfterMs(
+          response.headers.get("Retry-After"),
+          deps.now(),
+        );
         if (waitMs > MAX_RETRY_AFTER_MS || retries === RETRY_LIMIT) {
-          throw new SpotifyError({ kind: "rate_limited", retryAfterMs: waitMs });
+          throw new SpotifyError({
+            kind: "rate_limited",
+            retryAfterMs: waitMs,
+          });
         }
         await deps.sleep(waitMs);
         retries += 1;

@@ -13,8 +13,7 @@ export interface PkceCrypto {
 }
 
 export type AuthBrowserResult =
-  | { kind: "redirect"; url: string }
-  | { kind: "cancelled" };
+  { kind: "redirect"; url: string } | { kind: "cancelled" };
 
 /** Opens the consent page and resolves with the URL Spotify redirected to. */
 export interface AuthBrowser {
@@ -56,11 +55,8 @@ export function buildAuthorizeUrl(input: {
 }
 
 export type AuthCallbackOutcome =
-  | { kind: "code"; code: string }
-  | { kind: "cancelled" }
-  | { kind: "failed" };
+  { kind: "code"; code: string } | { kind: "cancelled" } | { kind: "failed" };
 
-/** A callback whose `state` differs from the one issued is a failure, whatever else it says. */
 export function parseAuthCallback(
   callbackUrl: string,
   expectedState: string,

@@ -84,7 +84,11 @@ describe("createAppServices", () => {
     const songTargetId = target!.spotifyTrackId;
 
     async function practiceSong() {
-      await engine.startSession({ instrument: "voice", mode: "song_linked", songTargetId });
+      await engine.startSession({
+        instrument: "voice",
+        mode: "song_linked",
+        songTargetId,
+      });
       while (engine.current()!.index < engine.current()!.planned.length) {
         const cur = engine.current()!;
         await engine.submitAttempt({

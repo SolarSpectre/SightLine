@@ -1,6 +1,5 @@
 import { SpotifyError } from "../../domain";
 
-/** Playback behind the live port, so App Remote can replace it without touching auth or import code. */
 export interface SpotifyPlayback {
   play(trackId: string): Promise<void>;
   pause(): Promise<void>;
@@ -41,7 +40,7 @@ export class DeepLinkPlayback implements SpotifyPlayback {
         await this.openUrl(`spotify:track:${id}`);
         return;
       } catch {
-        // Spotify app missing; the web player still works.
+        // Fall through to the web player.
       }
     }
     try {

@@ -66,7 +66,9 @@ export function createSpotifyAuth(deps: {
     if (response.status !== 200) {
       throw new SpotifyError({ kind: "auth_failed" });
     }
-    await deps.tokenStore.save(parseTokenGrant(await readJson(response), deps.now()));
+    await deps.tokenStore.save(
+      parseTokenGrant(await readJson(response), deps.now()),
+    );
   }
 
   async function accessToken(): Promise<string> {
@@ -148,7 +150,9 @@ export function createSpotifyAuth(deps: {
   };
 }
 
-async function readJson(response: { json(): Promise<unknown> }): Promise<unknown> {
+async function readJson(response: {
+  json(): Promise<unknown>;
+}): Promise<unknown> {
   try {
     return await response.json();
   } catch {

@@ -26,8 +26,12 @@ describe.each(ports)("SpotifyPort contract: %s", (_name, makePort) => {
     const port = makePort();
 
     expect(await port.isAuthorized()).toBe(false);
-    expect(await failureOf(port.fetchLiked(5))).toEqual({ kind: "not_authorized" });
-    expect(await failureOf(port.listPlaylists())).toEqual({ kind: "not_authorized" });
+    expect(await failureOf(port.fetchLiked(5))).toEqual({
+      kind: "not_authorized",
+    });
+    expect(await failureOf(port.listPlaylists())).toEqual({
+      kind: "not_authorized",
+    });
   });
 
   it("returns at most `limit` liked tracks, each with an id and a uri", async () => {
@@ -54,7 +58,9 @@ describe.each(ports)("SpotifyPort contract: %s", (_name, makePort) => {
       const tracks = await port.fetchPlaylistTracks(playlist.playlistId);
       expect(tracks).toHaveLength(playlist.trackCount);
     }
-    expect(await failureOf(port.fetchPlaylistTracks("no-such-playlist"))).toEqual({
+    expect(
+      await failureOf(port.fetchPlaylistTracks("no-such-playlist")),
+    ).toEqual({
       kind: "not_found",
     });
   });

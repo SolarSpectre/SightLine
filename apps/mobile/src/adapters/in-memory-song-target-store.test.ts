@@ -3,7 +3,10 @@ import { asISODateTime, type SpotifyTrackMeta } from "../domain";
 import { InMemoryMotivationLedger } from "./in-memory-motivation-ledger";
 import { InMemorySongTargetStore } from "./in-memory-song-target-store";
 
-function track(id: string, overrides: Partial<SpotifyTrackMeta> = {}): SpotifyTrackMeta {
+function track(
+  id: string,
+  overrides: Partial<SpotifyTrackMeta> = {},
+): SpotifyTrackMeta {
   return {
     spotifyTrackId: id,
     uri: `spotify:track:${id}`,
@@ -112,7 +115,10 @@ describe("InMemorySongTargetStore", () => {
     const { store, progress } = storeWithLedger();
     store.upsertFromSpotify([track("a")], { kind: "liked" });
     progress("a", 0.5);
-    store.upsertFromSpotify([track("a")], { kind: "playlist", playlistId: "p" });
+    store.upsertFromSpotify([track("a")], {
+      kind: "playlist",
+      playlistId: "p",
+    });
 
     expect(store.get("a")?.completionRatio).toBe(0.5);
   });
@@ -126,6 +132,9 @@ describe("InMemorySongTargetStore", () => {
     listed.title = "Mutated";
     listed.artists.push("Intruder");
 
-    expect(store.list()[0]).toMatchObject({ title: "Title a", artists: ["Artist"] });
+    expect(store.list()[0]).toMatchObject({
+      title: "Title a",
+      artists: ["Artist"],
+    });
   });
 });

@@ -3,10 +3,9 @@ import { DeepLinkPlayback } from "./deep-link-playback";
 import { SPOTIFY_API_BASE } from "./spotify-http";
 import {
   buildLivePort,
+  CLOCK_START_MS,
   failureOf,
   formBody,
-  freshTokens,
-  fakeClock,
   page,
   queryParam,
   REDIRECT_URI,
@@ -22,7 +21,10 @@ import {
 const LIKED_URL = `${SPOTIFY_API_BASE}/me/tracks`;
 
 function likedPage(ids: string[], next: string | null = null): Reply {
-  return page(ids.map((id) => ({ track: wireTrack(id) })), next);
+  return page(
+    ids.map((id) => ({ track: wireTrack(id) })),
+    next,
+  );
 }
 
 function ids(prefix: string, count: number, start = 0): string[] {
@@ -30,8 +32,11 @@ function ids(prefix: string, count: number, start = 0): string[] {
 }
 
 function expiringTokens(secondsLeft: number) {
-  const clock = fakeClock();
-  return { ...freshTokens(clock), expiresAtMs: clock.now() + secondsLeft * 1000 };
+  return {
+    accessToken: "access-1",
+    refreshToken: "refresh-1",
+    expiresAtMs: CLOCK_START_MS + secondsLeft * 1000,
+  };
 }
 
 describe("authorize", () => {
@@ -47,7 +52,9 @@ describe("authorize", () => {
     await port.authorize();
 
     const authUrl = authUrls[0]!;
-    expect(authUrl.startsWith("https://accounts.spotify.com/authorize?")).toBe(true);
+    expect(authUrl.startsWith("https://accounts.spotify.com/authorize?")).toBe(
+      true,
+    );
     expect(queryParam(authUrl, "code_challenge_method")).toBe("S256");
     expect(queryParam(authUrl, "code_challenge")).toBe(RFC7636_CHALLENGE);
     expect(queryParam(authUrl, "client_id")).toBe("client-123");
@@ -73,7 +80,9 @@ describe("authorize", () => {
     expect(await port.isAuthorized()).toBe(true);
 
     await port.fetchLiked(1);
-    expect(server.apiRequests()[0]?.headers.Authorization).toBe("Bearer access-new");
+    expect(server.apiRequests()[0]?.headers.Authorization).toBe(
+      "Bearer access-new",
+    );
   });
 
   it("rejects auth_cancelled when the learner closes consent, keeping earlier tokens", async () => {
@@ -82,17 +91,26 @@ describe("authorize", () => {
       api: [likedPage(["t1"])],
     });
 
-    expect(await failureOf(port.authorize())).toEqual({ kind: "auth_cancelled" });
+    expect(await failureOf(port.authorize())).toEqual({
+      kind: "auth_cancelled",
+    });
     expect(server.requests).toHaveLength(0);
 
     await port.fetchLiked(1);
-    expect(server.apiRequests()[0]?.headers.Authorization).toBe("Bearer access-1");
+    expect(server.apiRequests()[0]?.headers.Authorization).toBe(
+      "Bearer access-1",
+    );
   });
 
   it("treats a denied consent as cancelled", async () => {
-    const { port } = buildLivePort({ tokens: null, browser: stubBrowser("deny").browser });
+    const { port } = buildLivePort({
+      tokens: null,
+      browser: stubBrowser("deny").browser,
+    });
 
-    expect(await failureOf(port.authorize())).toEqual({ kind: "auth_cancelled" });
+    expect(await failureOf(port.authorize())).toEqual({
+      kind: "auth_cancelled",
+    });
     expect(await port.isAuthorized()).toBe(false);
   });
 
@@ -123,7 +141,9 @@ describe("authorize", () => {
     await port.disconnect();
 
     expect(await port.isAuthorized()).toBe(false);
-    expect(await failureOf(port.fetchLiked(5))).toEqual({ kind: "not_authorized" });
+    expect(await failureOf(port.fetchLiked(5))).toEqual({
+      kind: "not_authorized",
+    });
     expect(server.requests).toHaveLength(0);
     await expect(port.disconnect()).resolves.toBeUndefined();
   });
@@ -145,7 +165,9 @@ describe("token refresh", () => {
       refresh_token: "refresh-1",
       client_id: "client-123",
     });
-    expect(server.apiRequests()[0]?.headers.Authorization).toBe("Bearer access-new");
+    expect(server.apiRequests()[0]?.headers.Authorization).toBe(
+      "Bearer access-new",
+    );
   });
 
   it("does not refresh a fresh token", async () => {
@@ -175,7 +197,9 @@ describe("token refresh", () => {
       api: [{ status: 401 }, { status: 401 }],
     });
 
-    expect(await failureOf(port.fetchLiked(1))).toEqual({ kind: "not_authorized" });
+    expect(await failureOf(port.fetchLiked(1))).toEqual({
+      kind: "not_authorized",
+    });
     expect(server.apiRequests()).toHaveLength(2);
     expect(await port.isAuthorized()).toBe(false);
   });
@@ -206,7 +230,9 @@ describe("token refresh", () => {
     await clock.sleep(3_600_000);
     await port.fetchLiked(1);
 
-    expect(formBody(server.tokenRequests()[1]!).refresh_token).toBe("refresh-2");
+    expect(formBody(server.tokenRequests()[1]!).refresh_token).toBe(
+      "refresh-2",
+    );
   });
 
   it("keeps the old refresh token when the grant omits one", async () => {
@@ -220,7 +246,9 @@ describe("token refresh", () => {
     await clock.sleep(3_600_000);
     await port.fetchLiked(1);
 
-    expect(formBody(server.tokenRequests()[1]!).refresh_token).toBe("refresh-1");
+    expect(formBody(server.tokenRequests()[1]!).refresh_token).toBe(
+      "refresh-1",
+    );
   });
 
   it("signs out on invalid_grant", async () => {
@@ -229,7 +257,9 @@ describe("token refresh", () => {
       token: [{ status: 400, json: { error: "invalid_grant" } }],
     });
 
-    expect(await failureOf(port.fetchLiked(1))).toEqual({ kind: "not_authorized" });
+    expect(await failureOf(port.fetchLiked(1))).toEqual({
+      kind: "not_authorized",
+    });
     expect(await port.isAuthorized()).toBe(false);
   });
 
@@ -240,7 +270,9 @@ describe("token refresh", () => {
     });
 
     expect(await failureOf(port.fetchLiked(1))).toEqual({ kind: "network" });
-    expect(await failureOf(port.fetchLiked(1))).toEqual({ kind: "unavailable" });
+    expect(await failureOf(port.fetchLiked(1))).toEqual({
+      kind: "unavailable",
+    });
     expect(await port.isAuthorized()).toBe(true);
   });
 });
@@ -271,7 +303,9 @@ describe("pagination", () => {
     });
 
     expect(await port.fetchLiked(10)).toHaveLength(10);
-    expect(server.apiRequests().map((r) => r.url)).toEqual([`${LIKED_URL}?limit=10`]);
+    expect(server.apiRequests().map((r) => r.url)).toEqual([
+      `${LIKED_URL}?limit=10`,
+    ]);
   });
 
   it("returns nothing and sends nothing for a zero limit", async () => {
@@ -282,10 +316,18 @@ describe("pagination", () => {
   });
 
   it("keeps paging when filtered entries leave a page short", async () => {
-    const localFiles = ids("local", 10).map((id) => ({ track: wireTrack(id, { is_local: true }) }));
+    const localFiles = ids("local", 10).map((id) => ({
+      track: wireTrack(id, { is_local: true }),
+    }));
     const { port } = buildLivePort({
       api: [
-        page([...ids("a", 40).map((id) => ({ track: wireTrack(id) })), ...localFiles], `${LIKED_URL}?offset=50`),
+        page(
+          [
+            ...ids("a", 40).map((id) => ({ track: wireTrack(id) })),
+            ...localFiles,
+          ],
+          `${LIKED_URL}?offset=50`,
+        ),
         likedPage(ids("a", 50, 40)),
       ],
     });
@@ -301,7 +343,10 @@ describe("pagination", () => {
       api: [likedPage(["a0"], loop), likedPage(["a1"], loop)],
     });
 
-    expect((await port.fetchLiked(100)).map((t) => t.spotifyTrackId)).toEqual(["a0", "a1"]);
+    expect((await port.fetchLiked(100)).map((t) => t.spotifyTrackId)).toEqual([
+      "a0",
+      "a1",
+    ]);
     expect(server.apiRequests()).toHaveLength(2);
   });
 
@@ -330,7 +375,9 @@ describe("pagination", () => {
 
     const tracks = await port.fetchPlaylistTracks("pl 1");
 
-    expect(server.apiRequests()[0]?.url).toBe(`${SPOTIFY_API_BASE}/playlists/pl%201/items?limit=50`);
+    expect(server.apiRequests()[0]?.url).toBe(
+      `${SPOTIFY_API_BASE}/playlists/pl%201/items?limit=50`,
+    );
     expect(server.apiRequests()).toHaveLength(10);
     expect(tracks).toHaveLength(500);
   });
@@ -341,7 +388,15 @@ describe("pagination", () => {
         page([
           { item: wireTrack("t1") },
           { item: wireTrack("local"), is_local: true },
-          { item: { type: "episode", id: "ep1", uri: "spotify:episode:ep1", name: "Podcast", duration_ms: 1 } },
+          {
+            item: {
+              type: "episode",
+              id: "ep1",
+              uri: "spotify:episode:ep1",
+              name: "Podcast",
+              duration_ms: 1,
+            },
+          },
           { item: null },
           { item: wireTrack("t1") },
           { item: wireTrack("t2") },
@@ -356,7 +411,10 @@ describe("pagination", () => {
 
   it("maps a legacy `track` entry the same as an `item` entry", async () => {
     const { port } = buildLivePort({
-      api: [page([{ item: wireTrack("t1") }]), page([{ track: wireTrack("t1") }])],
+      api: [
+        page([{ item: wireTrack("t1") }]),
+        page([{ track: wireTrack("t1") }]),
+      ],
     });
 
     const viaItem = await port.fetchPlaylistTracks("p");
@@ -372,7 +430,9 @@ describe("pagination", () => {
       api: [likedPage(["a0"], foreign)],
     });
 
-    expect(await failureOf(port.fetchLiked(100))).toEqual({ kind: "bad_response" });
+    expect(await failureOf(port.fetchLiked(100))).toEqual({
+      kind: "bad_response",
+    });
     expect(server.requests.map((r) => r.url)).not.toContain(foreign);
   });
 
@@ -381,9 +441,27 @@ describe("pagination", () => {
       api: [
         { status: 200, json: { id: "me" } },
         page([
-          { id: "mine", name: "Warmups", owner: { id: "me" }, collaborative: false, items: { total: 12 }, images: [] },
-          { id: "shared", name: "Band", owner: { id: "friend" }, collaborative: true, tracks: { total: 3 } },
-          { id: "followed", name: "Top 50", owner: { id: "spotify" }, collaborative: false },
+          {
+            id: "mine",
+            name: "Warmups",
+            owner: { id: "me" },
+            collaborative: false,
+            items: { total: 12 },
+            images: [],
+          },
+          {
+            id: "shared",
+            name: "Band",
+            owner: { id: "friend" },
+            collaborative: true,
+            tracks: { total: 3 },
+          },
+          {
+            id: "followed",
+            name: "Top 50",
+            owner: { id: "spotify" },
+            collaborative: false,
+          },
         ]),
       ],
     });
@@ -402,7 +480,10 @@ describe("pagination", () => {
 describe("rate limiting and backoff", () => {
   it("waits for a numeric Retry-After and then succeeds", async () => {
     const { port, clock } = buildLivePort({
-      api: [{ status: 429, headers: { "Retry-After": "2" } }, likedPage(["t1"])],
+      api: [
+        { status: 429, headers: { "Retry-After": "2" } },
+        likedPage(["t1"]),
+      ],
     });
 
     expect(await port.fetchLiked(1)).toHaveLength(1);
@@ -410,15 +491,17 @@ describe("rate limiting and backoff", () => {
   });
 
   it("waits until an HTTP-date Retry-After", async () => {
-    const clock = fakeClock();
-    const retryAt = new Date(clock.now() + 4000).toUTCString();
-    const { port, clock: portClock } = buildLivePort({
-      api: [{ status: 429, headers: { "retry-after": retryAt } }, likedPage(["t1"])],
+    const retryAt = new Date(CLOCK_START_MS + 4000).toUTCString();
+    const { port, clock } = buildLivePort({
+      api: [
+        { status: 429, headers: { "retry-after": retryAt } },
+        likedPage(["t1"]),
+      ],
     });
 
     await port.fetchLiked(1);
 
-    expect(portClock.waits).toEqual([4000]);
+    expect(clock.waits).toEqual([4000]);
   });
 
   it("waits one second when Retry-After is missing", async () => {
@@ -463,12 +546,20 @@ describe("rate limiting and backoff", () => {
         {
           status: 429,
           headers: { "Retry-After": "1" },
-          json: { error: { status: 429, message: "Quota exceeded", reason: "QUOTA_EXCEEDED" } },
+          json: {
+            error: {
+              status: 429,
+              message: "Quota exceeded",
+              reason: "QUOTA_EXCEEDED",
+            },
+          },
         },
       ],
     });
 
-    expect(await failureOf(port.fetchLiked(1))).toEqual({ kind: "quota_exceeded" });
+    expect(await failureOf(port.fetchLiked(1))).toEqual({
+      kind: "quota_exceeded",
+    });
     expect(server.apiRequests()).toHaveLength(1);
     expect(clock.waits).toEqual([]);
   });
@@ -487,7 +578,9 @@ describe("rate limiting and backoff", () => {
       api: [{ status: 503 }, { status: 502 }, { status: 500 }, { status: 504 }],
     });
 
-    expect(await failureOf(port.fetchLiked(1))).toEqual({ kind: "unavailable" });
+    expect(await failureOf(port.fetchLiked(1))).toEqual({
+      kind: "unavailable",
+    });
   });
 
   it("reports network after four failed fetches with exponential waits", async () => {
@@ -506,8 +599,16 @@ describe("error mapping", () => {
     { label: "403", reply: { status: 403 }, kind: "forbidden" },
     { label: "404", reply: { status: 404 }, kind: "not_found" },
     { label: "418", reply: { status: 418 }, kind: "bad_response" },
-    { label: "200 with no JSON body", reply: { status: 200 }, kind: "bad_response" },
-    { label: "200 without items", reply: { status: 200, json: { next: null } }, kind: "bad_response" },
+    {
+      label: "200 with no JSON body",
+      reply: { status: 200 },
+      kind: "bad_response",
+    },
+    {
+      label: "200 without items",
+      reply: { status: 200, json: { next: null } },
+      kind: "bad_response",
+    },
   ] as const)("maps $label to $kind", async ({ reply, kind }) => {
     const { port } = buildLivePort({ api: [reply] });
 
@@ -538,8 +639,16 @@ describe("error mapping", () => {
               artists: [{ name: "Claude Debussy" }, { name: "Ivan Ilić" }],
               album: {
                 images: [
-                  { url: "https://i.scdn.co/image/640", width: 640, height: 640 },
-                  { url: "https://i.scdn.co/image/300", width: 300, height: 300 },
+                  {
+                    url: "https://i.scdn.co/image/640",
+                    width: 640,
+                    height: 640,
+                  },
+                  {
+                    url: "https://i.scdn.co/image/300",
+                    width: 300,
+                    height: 300,
+                  },
                   { url: "https://i.scdn.co/image/64", width: 64, height: 64 },
                 ],
               },
@@ -575,7 +684,9 @@ describe("playback", () => {
     const { port } = buildLivePort();
 
     expect(await port.isPlaybackAvailable()).toBe(false);
-    expect(await failureOf(port.play("t1"))).toEqual({ kind: "playback_unavailable" });
+    expect(await failureOf(port.play("t1"))).toEqual({
+      kind: "playback_unavailable",
+    });
   });
 
   it("opens the track in the Spotify app through an injected deep link", async () => {
@@ -593,7 +704,9 @@ describe("playback", () => {
     await port.play("t1");
 
     expect(opened).toEqual(["spotify:track:t1"]);
-    expect(await failureOf(port.pause())).toEqual({ kind: "playback_unavailable" });
+    expect(await failureOf(port.pause())).toEqual({
+      kind: "playback_unavailable",
+    });
   });
 
   it("falls back to the web player when the Spotify app is missing", async () => {
@@ -612,6 +725,9 @@ describe("playback", () => {
 
     await port.play("t1");
 
-    expect(opened).toEqual(["spotify:track:t1", "https://open.spotify.com/track/t1"]);
+    expect(opened).toEqual([
+      "spotify:track:t1",
+      "https://open.spotify.com/track/t1",
+    ]);
   });
 });

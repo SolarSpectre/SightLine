@@ -155,7 +155,12 @@ function pickImageUrl(images: unknown): string | undefined {
   }
   const valid = images.flatMap((image) =>
     isObject(image) && isNonEmptyString(image.url)
-      ? [{ url: image.url, width: typeof image.width === "number" ? image.width : 0 }]
+      ? [
+          {
+            url: image.url,
+            width: typeof image.width === "number" ? image.width : 0,
+          },
+        ]
       : [],
   );
   const wideEnough = valid
