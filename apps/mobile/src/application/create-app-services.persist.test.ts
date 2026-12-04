@@ -11,10 +11,12 @@ import {
   markOnboardingComplete,
   mergeMotivationStates,
   mergeSongTargets,
+  normalizeSongTargetForPersist,
   persistableSongTargets,
 } from "./create-app-services";
 import type { MotivationState, SongTarget } from "../domain";
 import { initialMotivationState } from "../domain";
+import { matchesCacheSchema } from "../adapters/sync-store/persisted-shapes";
 
 class MemStorage implements Storage {
   private readonly map = new Map<string, string>();
@@ -442,5 +444,223 @@ describe("createAppServices persistence", () => {
       "song-b": 0.25,
       "song-a": 0.1,
     });
+  });
+
+  it("ATTACK-7: overnight merge keeps yesterday's peer streak", () => {
+    const disk: MotivationState = {
+      daily: {
+        date: "2026-12-03",
+        goalMinutes: 15,
+        completedMinutes: 15,
+        met: true,
+      },
+      streak: { current: 1, best: 1, lastMetDate: "2026-12-03" },
+      songCompletion: {},
+    };
+    const localRolled: MotivationState = {
+      daily: {
+        date: "2026-12-04",
+        goalMinutes: 15,
+        completedMinutes: 0,
+        met: false,
+      },
+      streak: { current: 0, best: 0, lastMetDate: null },
+      songCompletion: {},
+    };
+    const merged = mergeMotivationStates(disk, localRolled);
+    expect(merged.daily.date).toBe("2026-12-04");
+    expect(merged.streak).toEqual({
+      current: 1,
+      best: 1,
+      lastMetDate: "2026-12-03",
+    });
+  });
+
+  it("ATTACK-7 live path: tab open overnight keeps streak after import then meeting goal", async () => {
+    const shared = new MemStorage();
+    let now = Date.parse("2026-12-03T09:00:00.000Z");
+    const clock = () => new Date(now);
+    const openTab = () =>
+      createAppServices({
+        syncStore: new StorageSyncStore({
+          storage: new WebLocalStorageSyncStorage({
+            store: shared as unknown as Storage,
+          }),
+          transport: new StubSyncTransport(),
+        }),
+        now: clock,
+      });
+    const tabA = openTab();
+    now = Date.parse("2026-12-03T20:00:00.000Z");
+    const tabB = openTab();
+    const session = await tabB.engine.startSession({
+      instrument: "voice",
+      mode: "sight_reading",
+      minutes: 3,
+    });
+    for (const drill of session.planned) {
+      now += 6 * 60_000;
+      await tabB.engine.submitAttempt({
+        drillId: drill.drillId,
+        result: "hit",
+        raw: { kind: "manual", choice: "hit" },
+      });
+    }
+    await tabB.engine.endSession();
+    expect(tabB.ledger.streak().current).toBe(1);
+
+    now = Date.parse("2026-12-04T09:00:00.000Z");
+    tabA.ledger.today();
+    await tabA.spotify.port.authorize();
+    const liked = await tabA.importTargets.browse({ kind: "liked" });
+    tabA.importTargets.importPicked(liked, [liked.tracks[0]!.spotifyTrackId]);
+    expect(openTab().ledger.streak().current).toBe(1);
+
+    const s2 = await tabA.engine.startSession({
+      instrument: "voice",
+      mode: "sight_reading",
+      minutes: 3,
+    });
+    for (const drill of s2.planned) {
+      now += 6 * 60_000;
+      await tabA.engine.submitAttempt({
+        drillId: drill.drillId,
+        result: "hit",
+        raw: { kind: "manual", choice: "hit" },
+      });
+    }
+    await tabA.engine.endSession();
+    expect(tabA.ledger.streak().current).toBe(2);
+    expect(openTab().ledger.streak().current).toBe(2);
+  });
+
+  it("ATTACK-5b: empty playlistId does not brick practice", async () => {
+    const shared = new MemStorage();
+    const svc = webTab(shared);
+    await svc.spotify.port.authorize();
+    const liked = await svc.importTargets.browse({ kind: "liked" });
+    // Simulate a playlist browse with empty playlistId (SyncStore poison).
+    expect(() =>
+      svc.importTargets.importPicked(
+        { source: { kind: "playlist", playlistId: "" }, tracks: liked.tracks },
+        [liked.tracks[0]!.spotifyTrackId],
+      ),
+    ).not.toThrow();
+    await expect(
+      svc.engine.startSession({
+        instrument: "piano",
+        mode: "sight_reading",
+        minutes: 1,
+      }),
+    ).resolves.toBeTruthy();
+  });
+
+  it("N5: fresher updatedAt keeps peer playlist metadata over older liked", () => {
+    const liked: SongTarget = {
+      spotifyTrackId: "t1",
+      title: "Ode",
+      artists: [],
+      durationMs: 1,
+      source: "liked",
+      updatedAt: "2026-12-04T10:00:00.000Z" as SongTarget["updatedAt"],
+      practiceStatus: "queued",
+      completionRatio: 0,
+    };
+    const playlist: SongTarget = {
+      ...liked,
+      source: "playlist",
+      playlistId: "demo-playlist-choir",
+      updatedAt: "2026-12-04T11:00:00.000Z" as SongTarget["updatedAt"],
+    };
+    expect(mergeSongTargets([playlist], [liked])[0]).toMatchObject({
+      source: "playlist",
+      playlistId: "demo-playlist-choir",
+    });
+  });
+
+  it("property: normalizeSongTargetForPersist only yields SyncStore-valid songs", () => {
+    const samples: SongTarget[] = [
+      {
+        spotifyTrackId: "ok",
+        title: "Ok",
+        artists: ["A"],
+        durationMs: 1,
+        source: "liked",
+        practiceStatus: "queued",
+        completionRatio: 0,
+      },
+      {
+        spotifyTrackId: "  ",
+        title: "X",
+        artists: [],
+        durationMs: 1,
+        source: "liked",
+        practiceStatus: "queued",
+        completionRatio: 0,
+      },
+      {
+        spotifyTrackId: "p",
+        title: "P",
+        artists: [],
+        durationMs: 1,
+        source: "playlist",
+        playlistId: "",
+        practiceStatus: "queued",
+        completionRatio: 0,
+      },
+      {
+        spotifyTrackId: "neg",
+        title: "N",
+        artists: [],
+        durationMs: -5,
+        source: "liked",
+        practiceStatus: "queued",
+        completionRatio: 0,
+      },
+      {
+        spotifyTrackId: "t",
+        title: "T",
+        artists: [],
+        durationMs: 1,
+        source: "liked",
+        tempoBpm: -1,
+        practiceStatus: "queued",
+        completionRatio: 0,
+      },
+      {
+        spotifyTrackId: "k",
+        title: "K",
+        artists: [],
+        durationMs: 1,
+        source: "liked",
+        key: { pitchClass: 99, mode: "major" },
+        practiceStatus: "queued",
+        completionRatio: 0,
+      },
+    ];
+    for (const sample of samples) {
+      const normalized = normalizeSongTargetForPersist(sample);
+      if (normalized) {
+        expect(matchesCacheSchema("songTargets", [normalized])).toBe(true);
+      }
+    }
+    // Randomized fuzz: garbage fields never produce an invalid persistable row.
+    for (let i = 0; i < 50; i += 1) {
+      const fuzz: SongTarget = {
+        spotifyTrackId: i % 3 === 0 ? "" : `id-${i}`,
+        title: i % 4 === 0 ? "  " : `title-${i}`,
+        artists: i % 5 === 0 ? [""] : ["a"],
+        durationMs: i % 7 === 0 ? -1 : i,
+        source: i % 2 === 0 ? "liked" : "playlist",
+        playlistId: i % 2 === 1 ? (i % 3 === 0 ? "" : `pl-${i}`) : undefined,
+        tempoBpm: i % 11 === 0 ? 0 : undefined,
+        practiceStatus: "queued",
+        completionRatio: i % 13 === 0 ? 1.5 : 0,
+      };
+      const normalized = normalizeSongTargetForPersist(fuzz);
+      if (normalized) {
+        expect(matchesCacheSchema("songTargets", [normalized])).toBe(true);
+      }
+    }
   });
 });

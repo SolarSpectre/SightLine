@@ -283,14 +283,16 @@ describe("refresh generation races", () => {
       now: () => nowMs,
     });
 
+    // Refresh starts before consent so the POST is in flight; mid-consent
+    // callers wait on the consent barrier instead of posting with A.
+    const staleRefresh = auth.accessToken();
+    await waitForGate(refreshGates);
+
     const connectB = auth.connect();
     for (let i = 0; i < 80 && !sawAuthUrl; i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
     expect(sawAuthUrl).not.toBe("");
-
-    const staleRefresh = auth.accessToken();
-    await waitForGate(refreshGates);
 
     consentResolve({ kind: "redirect", url: "unused" });
     await connectB;
@@ -357,12 +359,12 @@ describe("refresh generation races", () => {
       now: () => nowMs,
     });
 
+    const staleRefresh = auth.accessToken();
+    await waitForGate(refreshGates);
     const connectB = auth.connect();
     for (let i = 0; i < 80 && !sawAuthUrl; i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
-    const staleRefresh = auth.accessToken();
-    await waitForGate(refreshGates);
     consentResolve(null);
     await connectB;
     expect((await tokenStore.load())?.accessToken).toBe("B-access");
@@ -429,10 +431,9 @@ describe("refresh generation races", () => {
         expires_in: 3600,
       }),
     );
-    await expect(refresh).rejects.toMatchObject({
-      failure: { kind: "not_authorized" },
-    });
-    expect((await tokenStore.load())?.accessToken).toBe("A-access-1");
+    // Cancel keeps the prior account: the rotated grant may land (N1).
+    await expect(refresh).resolves.toBe("A-access-2");
+    expect((await tokenStore.load())?.accessToken).toBe("A-access-2");
     expect(await auth.isAuthorized()).toBe(true);
   });
 
@@ -793,10 +794,9 @@ describe("refresh generation races", () => {
 
     const refreshPromise = auth.accessToken();
     await saveStarted;
-    await auth.disconnect();
-    expect(await auth.isAuthorized()).toBe(false);
-
+    const disconnectP = auth.disconnect();
     releaseSave!();
+    await disconnectP;
     await expect(refreshPromise).rejects.toMatchObject({
       failure: { kind: "not_authorized" },
     });

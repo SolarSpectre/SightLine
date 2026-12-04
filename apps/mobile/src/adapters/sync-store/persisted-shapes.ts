@@ -274,6 +274,7 @@ function isSongTarget(raw: unknown): raw is SongTarget {
     isNonNegativeNumber(raw.durationMs) &&
     hasOwnKey(SONG_SOURCES, raw.source) &&
     isOptional(raw.playlistId, isNonEmptyString) &&
+    isOptional(raw.updatedAt, isISODateTime) &&
     hasOwnKey(PRACTICE_STATUSES, raw.practiceStatus) &&
     isUnitInterval(raw.completionRatio)
   );

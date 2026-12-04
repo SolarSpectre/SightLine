@@ -37,14 +37,15 @@ describe("InMemorySongTargetStore", () => {
     const { store } = storeWithLedger();
     store.upsertFromSpotify([track("a")], { kind: "liked" });
 
-    const expected = {
+    const got = store.get("a");
+    expect(got).toMatchObject({
       ...track("a"),
-      source: "liked" as const,
+      source: "liked",
       completionRatio: 0,
       practiceStatus: "queued",
-    };
-    expect(store.get("a")).toEqual(expected);
-    expect(store.list()).toEqual([expected]);
+    });
+    expect(got?.updatedAt).toEqual(expect.any(String));
+    expect(store.list()).toHaveLength(1);
   });
 
   it("leaves the same list after the same upsert runs twice", () => {

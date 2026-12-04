@@ -76,6 +76,11 @@ export type SongTarget = {
   tempoBpm?: number;
   source: "liked" | "playlist";
   playlistId?: string;
+  /**
+   * Last metadata write (import/re-import). Optional for older SyncStore blobs.
+   * Peer-tab merge prefers the newer stamp so an idle tab cannot revert source.
+   */
+  updatedAt?: ISODateTime;
   practiceStatus: "queued" | "active" | "finished";
   /** 0..1; owned by MotivationLedger updates via events. */
   completionRatio: number;

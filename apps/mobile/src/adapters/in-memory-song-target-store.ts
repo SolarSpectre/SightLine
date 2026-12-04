@@ -82,9 +82,19 @@ function normalizeBrowseSource(
 ): SongBrowseSource {
   if (typeof source === "string") {
     if (source === "playlist") {
-      return { kind: "playlist", playlistId: playlistId ?? "" };
+      const id = playlistId?.trim() ?? "";
+      // Empty playlistId fails SyncStore's non-empty optional; treat as liked.
+      return id.length > 0
+        ? { kind: "playlist", playlistId: id }
+        : { kind: "liked" };
     }
     return { kind: "liked" };
+  }
+  if (source.kind === "playlist") {
+    const id = source.playlistId.trim();
+    return id.length > 0
+      ? { kind: "playlist", playlistId: id }
+      : { kind: "liked" };
   }
   return source;
 }
@@ -96,9 +106,15 @@ function keepKnownOptionalMeta(
 ): SongTargetRecord {
   return {
     ...next,
+    // Blank Spotify names become "Untitled track" — never clobber a known title.
+    title:
+      next.title === "Untitled track" && previous.title !== "Untitled track"
+        ? previous.title
+        : next.title,
     imageUrl: next.imageUrl ?? previous.imageUrl,
     key: next.key ?? previous.key,
     tempoBpm: next.tempoBpm ?? previous.tempoBpm,
     uri: next.uri ?? previous.uri,
+    updatedAt: next.updatedAt ?? previous.updatedAt,
   };
 }

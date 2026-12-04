@@ -34,13 +34,14 @@ describe("toSongTarget", () => {
       playlistId: "37i9dQZF1DX4sWSpwq3LiO",
     });
 
-    expect(toSongTarget(record, 0.5)).toEqual({
+    expect(toSongTarget(record, 0.5)).toMatchObject({
       ...meta,
       source: "playlist",
       playlistId: "37i9dQZF1DX4sWSpwq3LiO",
       practiceStatus: "active",
       completionRatio: 0.5,
     });
+    expect(record.updatedAt).toEqual(expect.any(String));
   });
 
   it("shares no nested object with the record it came from", () => {

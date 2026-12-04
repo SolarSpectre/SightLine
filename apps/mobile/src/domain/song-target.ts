@@ -1,3 +1,4 @@
+import { nowISO } from "./ids";
 import type {
   SongBrowseSource,
   SongTarget,
@@ -20,6 +21,7 @@ export function songTargetSourceFields(source: SongBrowseSource): {
 export function toSongTargetRecord(
   meta: SpotifyTrackMeta,
   source: SongBrowseSource,
+  updatedAt = nowISO(),
 ): SongTargetRecord {
   const fields = songTargetSourceFields(source);
   return {
@@ -33,6 +35,7 @@ export function toSongTargetRecord(
     tempoBpm: meta.tempoBpm,
     source: fields.source,
     playlistId: fields.playlistId,
+    updatedAt,
   };
 }
 
@@ -52,6 +55,7 @@ export function toSongTarget(
     tempoBpm: record.tempoBpm,
     source: record.source,
     playlistId: record.playlistId,
+    updatedAt: record.updatedAt,
     practiceStatus: practiceStatusFor(completionRatio),
     completionRatio,
   };
@@ -80,5 +84,6 @@ export function toRecordFromTarget(target: SongTarget): SongTargetRecord {
     tempoBpm: target.tempoBpm,
     source: target.source,
     playlistId: target.playlistId,
+    updatedAt: target.updatedAt,
   };
 }

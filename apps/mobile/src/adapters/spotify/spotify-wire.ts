@@ -123,8 +123,10 @@ function parseTrack(raw: unknown): SpotifyTrackMeta | null {
   }
   const { id, uri, name, duration_ms, artists } = raw;
   if (
-    !isNonEmptyString(id) ||
-    !isNonEmptyString(uri) ||
+    typeof id !== "string" ||
+    id.trim().length === 0 ||
+    typeof uri !== "string" ||
+    uri.trim().length === 0 ||
     typeof name !== "string" ||
     typeof duration_ms !== "number" ||
     !Number.isFinite(duration_ms) ||
@@ -143,8 +145,8 @@ function parseTrack(raw: unknown): SpotifyTrackMeta | null {
   // SyncStore requires a non-empty title; blank Spotify names get a fallback.
   const title = name.trim().length > 0 ? name : "Untitled track";
   return {
-    spotifyTrackId: id,
-    uri,
+    spotifyTrackId: id.trim(),
+    uri: uri.trim(),
     title,
     artists: artistNames,
     durationMs: duration_ms,
