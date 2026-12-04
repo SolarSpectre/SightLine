@@ -6,13 +6,8 @@ import {
   isOnboardingComplete,
   markOnboardingComplete,
 } from "../application";
-import { createExpoSyncStore } from "../application/create-expo-sync-store";
-import {
-  createWebSyncStore,
-  isWebPlatform,
-} from "../application/create-web-sync-store";
+import { openAppSyncStore } from "../application/open-app-sync-store";
 import type { Instrument, PracticeMode, PracticeSession } from "../domain";
-import type { SyncStore } from "../ports";
 import { initialPhase, type AppPhase } from "./phase";
 import { HomeScreen } from "./screens/HomeScreen";
 import { OnboardingScreen } from "./screens/OnboardingScreen";
@@ -23,13 +18,6 @@ import { sessionMinutesCredited } from "./session-minutes";
 import { colors } from "./theme";
 
 const FEEDBACK_MS = 900;
-
-function openAppSyncStore(): SyncStore {
-  if (isWebPlatform()) {
-    return createWebSyncStore();
-  }
-  return createExpoSyncStore();
-}
 
 export default function App() {
   const services = useMemo(
