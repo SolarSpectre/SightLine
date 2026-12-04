@@ -1,0 +1,75 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+.yarn/
+.yarn/cache
+.yarn/unplugged
+.yarn/build-state.yml
+.yarn/install-state.gz
+.pnp.*
+
+# Expo
+.expo/
+.expo-shared/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native builds
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+android/app/build/
+android/.gradle/
+android/build/
+android/local.properties
+ios/build/
+ios/Pods/
+ios/DerivedData/
+*.xcuserstate
+*.hmap
+*.ipa
+*.apk
+*.aab
+
+# Metro / bundler
+.metro-health-check*
+
+# Env / secrets (never commit Spotify client secrets)
+.env
+.env.*
+!.env.example
+*.pem
+
+# TypeScript / tooling
+*.tsbuildinfo
+.eslintcache
+coverage/
+.turbo/
+
+# Testing
+.jest/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+*~
+
+# Logs
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.log
+
+# Misc
+*.tmp
+*.temp
+.cache/
