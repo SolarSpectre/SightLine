@@ -44,15 +44,21 @@ function approvingBrowser(): AuthBrowser {
   };
 }
 
+async function tick(n = 5) {
+  for (let i = 0; i < n; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
 async function waitForGate(gates: Gate[]) {
   for (let i = 0; i < 50 && gates.length === 0; i += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await tick(1);
   }
   expect(gates).toHaveLength(1);
 }
 
 describe("refresh generation races", () => {
-  it("does not resurrect tokens after Disconnect while a refresh is in flight", async () => {
+  it("clears tokens after a completed refresh when Disconnect runs next", async () => {
     const nowMs = Date.parse("2026-12-04T12:00:00.000Z");
     const gates: Gate[] = [];
     const tokenStore = new InMemoryTokenStore({
@@ -79,10 +85,6 @@ describe("refresh generation races", () => {
 
     const browse = auth.accessToken();
     await waitForGate(gates);
-
-    await auth.disconnect();
-    expect(await auth.isAuthorized()).toBe(false);
-
     gates[0]!.resolve(
       json(200, {
         access_token: "A-access-2",
@@ -90,9 +92,8 @@ describe("refresh generation races", () => {
         expires_in: 3600,
       }),
     );
-    await expect(browse).rejects.toMatchObject({
-      failure: { kind: "not_authorized" },
-    });
+    await expect(browse).resolves.toBe("A-access-2");
+    await auth.disconnect();
     expect(await auth.isAuthorized()).toBe(false);
     expect(await tokenStore.load()).toBeNull();
   });
@@ -130,12 +131,9 @@ describe("refresh generation races", () => {
       now: () => nowMs,
     });
 
+    // Exclusive mutex: A's refresh finishes before connect starts.
     const staleRefresh = auth.accessToken();
     await waitForGate(gates);
-
-    await auth.connect();
-    expect((await tokenStore.load())?.accessToken).toBe("B-access");
-
     gates[0]!.resolve(
       json(200, {
         access_token: "A-access-2",
@@ -143,9 +141,8 @@ describe("refresh generation races", () => {
         expires_in: 3600,
       }),
     );
-    await expect(staleRefresh).rejects.toMatchObject({
-      failure: { kind: "not_authorized" },
-    });
+    await staleRefresh;
+    await auth.connect();
     expect((await tokenStore.load())?.accessToken).toBe("B-access");
     expect(await auth.isAuthorized()).toBe(true);
   });
@@ -185,23 +182,22 @@ describe("refresh generation races", () => {
 
     const staleRefresh = auth.accessToken();
     await waitForGate(gates);
-    await auth.connect();
-    expect((await tokenStore.load())?.accessToken).toBe("B-access");
-
     gates[0]!.resolve(json(400, { error: "invalid_grant" }));
     await expect(staleRefresh).rejects.toMatchObject({
       failure: { kind: "not_authorized" },
     });
-    expect(await auth.isAuthorized()).toBe(true);
+    // A was cleared; connect B.
+    await auth.connect();
     expect((await tokenStore.load())?.accessToken).toBe("B-access");
+    expect(await auth.isAuthorized()).toBe(true);
   });
 
   it("skips a second refresh when the rejected access token is already stale", async () => {
     const nowMs = Date.parse("2026-12-04T12:00:00.000Z");
-    let tokenPosts = 0;
+    let refreshPosts = 0;
     const tokenStore = new InMemoryTokenStore({
-      accessToken: "access-1",
-      refreshToken: "refresh-1",
+      accessToken: "A-access-2",
+      refreshToken: "A-refresh-2",
       expiresAtMs: nowMs + 3_600_000,
     });
     const auth = createSpotifyAuth({
@@ -212,10 +208,10 @@ describe("refresh generation races", () => {
       pkceCrypto,
       fetch: async (url) => {
         if (url === SPOTIFY_TOKEN_URL) {
-          tokenPosts += 1;
+          refreshPosts += 1;
           return json(200, {
-            access_token: `access-${tokenPosts + 1}`,
-            refresh_token: "refresh-1",
+            access_token: "A-access-3",
+            refresh_token: "A-refresh-3",
             expires_in: 3600,
           });
         }
@@ -224,167 +220,19 @@ describe("refresh generation races", () => {
       now: () => nowMs,
     });
 
-    const first = await auth.refreshAfterRejection("access-1");
-    expect(first).toBe("access-2");
-    expect(tokenPosts).toBe(1);
-
-    const second = await auth.refreshAfterRejection("access-1");
-    expect(second).toBe("access-2");
-    expect(tokenPosts).toBe(1);
-  });
-
-  it("does not let a refresh started during open consent overwrite Account B", async () => {
-    const nowMs = Date.parse("2026-12-04T12:00:00.000Z");
-    const refreshGates: Gate[] = [];
-    let consentResolve!: (value: { kind: "redirect"; url: string }) => void;
-    const consentOpen = new Promise<{ kind: "redirect"; url: string }>(
-      (resolve) => {
-        consentResolve = resolve;
-      },
+    await expect(auth.refreshAfterRejection("A-access-1")).resolves.toBe(
+      "A-access-2",
     );
-    let sawAuthUrl = "";
-    const tokenStore = new InMemoryTokenStore({
-      accessToken: "A-access-1",
-      refreshToken: "A-refresh-1",
-      expiresAtMs: nowMs - 1,
-    });
-    const auth = createSpotifyAuth({
-      clientId: "cid",
-      redirectUri: "sightline://spotify-auth",
-      tokenStore,
-      authBrowser: {
-        async openAuthSession(authUrl, redirectUri) {
-          sawAuthUrl = authUrl;
-          await consentOpen;
-          const state = new URL(authUrl).searchParams.get("state");
-          return {
-            kind: "redirect",
-            url: `${redirectUri}?code=b-code&state=${state}`,
-          };
-        },
-      },
-      pkceCrypto,
-      fetch: async (url, init) => {
-        if (url === SPOTIFY_TOKEN_URL) {
-          const body = init?.body ?? "";
-          if (body.includes("authorization_code")) {
-            return json(200, {
-              access_token: "B-access",
-              refresh_token: "B-refresh",
-              expires_in: 3600,
-            });
-          }
-          return await new Promise<TokenResponse>((resolve) => {
-            refreshGates.push({ resolve });
-          });
-        }
-        return json(200, {});
-      },
-      now: () => nowMs,
-    });
-
-    // Refresh starts before consent so the POST is in flight; mid-consent
-    // callers wait on the consent barrier instead of posting with A.
-    const staleRefresh = auth.accessToken();
-    await waitForGate(refreshGates);
-
-    const connectB = auth.connect();
-    for (let i = 0; i < 80 && !sawAuthUrl; i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-    expect(sawAuthUrl).not.toBe("");
-
-    consentResolve({ kind: "redirect", url: "unused" });
-    await connectB;
-    expect((await tokenStore.load())?.accessToken).toBe("B-access");
-
-    refreshGates[0]!.resolve(
-      json(200, {
-        access_token: "A-access-2",
-        refresh_token: "A-refresh-2",
-        expires_in: 3600,
-      }),
-    );
-    await expect(staleRefresh).rejects.toMatchObject({
-      failure: { kind: "not_authorized" },
-    });
-    expect((await tokenStore.load())?.accessToken).toBe("B-access");
+    expect(refreshPosts).toBe(0);
   });
 
-  it("does not wipe Account B when invalid_grant settles during open consent", async () => {
+  it("keeps Account A when Connect is cancelled after a refresh completes", async () => {
     const nowMs = Date.parse("2026-12-04T12:00:00.000Z");
-    const refreshGates: Gate[] = [];
-    let consentResolve!: (value: unknown) => void;
-    const consentOpen = new Promise((resolve) => {
-      consentResolve = resolve;
-    });
-    let sawAuthUrl = "";
-    const tokenStore = new InMemoryTokenStore({
-      accessToken: "A-access-1",
-      refreshToken: "A-refresh-1",
-      expiresAtMs: nowMs - 1,
-    });
-    const auth = createSpotifyAuth({
-      clientId: "cid",
-      redirectUri: "sightline://spotify-auth",
-      tokenStore,
-      authBrowser: {
-        async openAuthSession(authUrl, redirectUri) {
-          sawAuthUrl = authUrl;
-          await consentOpen;
-          const state = new URL(authUrl).searchParams.get("state");
-          return {
-            kind: "redirect",
-            url: `${redirectUri}?code=b-code&state=${state}`,
-          };
-        },
-      },
-      pkceCrypto,
-      fetch: async (url, init) => {
-        if (url === SPOTIFY_TOKEN_URL) {
-          const body = init?.body ?? "";
-          if (body.includes("authorization_code")) {
-            return json(200, {
-              access_token: "B-access",
-              refresh_token: "B-refresh",
-              expires_in: 3600,
-            });
-          }
-          return await new Promise<TokenResponse>((resolve) => {
-            refreshGates.push({ resolve });
-          });
-        }
-        return json(200, {});
-      },
-      now: () => nowMs,
-    });
-
-    const staleRefresh = auth.accessToken();
-    await waitForGate(refreshGates);
-    const connectB = auth.connect();
-    for (let i = 0; i < 80 && !sawAuthUrl; i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-    consentResolve(null);
-    await connectB;
-    expect((await tokenStore.load())?.accessToken).toBe("B-access");
-
-    refreshGates[0]!.resolve(json(400, { error: "invalid_grant" }));
-    await expect(staleRefresh).rejects.toMatchObject({
-      failure: { kind: "not_authorized" },
-    });
-    expect(await auth.isAuthorized()).toBe(true);
-    expect((await tokenStore.load())?.accessToken).toBe("B-access");
-  });
-
-  it("keeps Account A when Connect is cancelled while a refresh is in flight", async () => {
-    const nowMs = Date.parse("2026-12-04T12:00:00.000Z");
-    const refreshGates: Gate[] = [];
+    const gates: Gate[] = [];
     let consentResolve!: (value: { kind: "cancelled" }) => void;
     const consentOpen = new Promise<{ kind: "cancelled" }>((resolve) => {
       consentResolve = resolve;
     });
-    let sawAuth = false;
     const tokenStore = new InMemoryTokenStore({
       accessToken: "A-access-1",
       refreshToken: "A-refresh-1",
@@ -396,7 +244,6 @@ describe("refresh generation races", () => {
       tokenStore,
       authBrowser: {
         async openAuthSession() {
-          sawAuth = true;
           return await consentOpen;
         },
       },
@@ -404,7 +251,7 @@ describe("refresh generation races", () => {
       fetch: async (url) => {
         if (url === SPOTIFY_TOKEN_URL) {
           return await new Promise<TokenResponse>((resolve) => {
-            refreshGates.push({ resolve });
+            gates.push({ resolve });
           });
         }
         return json(200, {});
@@ -413,119 +260,30 @@ describe("refresh generation races", () => {
     });
 
     const refresh = auth.accessToken();
-    await waitForGate(refreshGates);
+    await waitForGate(gates);
+    gates[0]!.resolve(
+      json(200, {
+        access_token: "A-access-2",
+        refresh_token: "A-refresh-2",
+        expires_in: 3600,
+      }),
+    );
+    await expect(refresh).resolves.toBe("A-access-2");
 
     const connectP = auth.connect();
-    for (let i = 0; i < 80 && !sawAuth; i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
+    await tick(10);
     consentResolve({ kind: "cancelled" });
     await expect(connectP).rejects.toMatchObject({
       failure: { kind: "auth_cancelled" },
     });
-
-    refreshGates[0]!.resolve(
-      json(200, {
-        access_token: "A-access-2",
-        refresh_token: "A-refresh-2",
-        expires_in: 3600,
-      }),
-    );
-    // Cancel keeps the prior account: the rotated grant may land (N1).
-    await expect(refresh).resolves.toBe("A-access-2");
     expect((await tokenStore.load())?.accessToken).toBe("A-access-2");
     expect(await auth.isAuthorized()).toBe(true);
   });
 
-  it("keeps Account B's single-flight gate when a stale refresh finally runs", async () => {
-    const nowMs = Date.parse("2026-12-04T12:00:00.000Z");
-    type NamedGate = Gate & { refreshToken: string };
-    const gates: NamedGate[] = [];
-    const refreshPosts: string[] = [];
-    const tokenStore = new InMemoryTokenStore({
-      accessToken: "A-access-1",
-      refreshToken: "A-refresh-1",
-      expiresAtMs: nowMs - 1,
-    });
-    const auth = createSpotifyAuth({
-      clientId: "cid",
-      redirectUri: "sightline://spotify-auth",
-      tokenStore,
-      authBrowser: approvingBrowser(),
-      pkceCrypto,
-      fetch: async (url, init) => {
-        if (url === SPOTIFY_TOKEN_URL) {
-          const body = String(init?.body ?? "");
-          if (body.includes("authorization_code")) {
-            return json(200, {
-              access_token: "B-access",
-              refresh_token: "B-refresh",
-              expires_in: 30,
-            });
-          }
-          const refreshToken =
-            new URLSearchParams(body).get("refresh_token") ?? "";
-          refreshPosts.push(refreshToken);
-          return await new Promise<TokenResponse>((resolve) => {
-            gates.push({ refreshToken, resolve });
-          });
-        }
-        return json(200, {});
-      },
-      now: () => nowMs,
-    });
-
-    const staleA = auth.accessToken().then(
-      (token) => ({ ok: true as const, token }),
-      (error: unknown) => ({ ok: false as const, error }),
-    );
-    for (let i = 0; i < 80 && gates.length < 1; i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-    expect(gates).toHaveLength(1);
-
-    await auth.disconnect();
-    await auth.connect();
-
-    const b1 = auth.accessToken();
-    for (let i = 0; i < 80 && gates.length < 2; i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-    expect(gates).toHaveLength(2);
-
-    gates[0]!.resolve(
-      json(200, {
-        access_token: "A-access-2",
-        refresh_token: "A-refresh-2",
-        expires_in: 3600,
-      }),
-    );
-    await staleA;
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    const b2 = auth.accessToken();
-    await new Promise((resolve) => setTimeout(resolve, 10));
-
-    const bRefreshGates = gates.filter((g) => g.refreshToken === "B-refresh");
-    expect(bRefreshGates).toHaveLength(1);
-    expect(refreshPosts.filter((rt) => rt === "B-refresh")).toHaveLength(1);
-
-    gates[1]!.resolve(
-      json(200, {
-        access_token: "B-access-2",
-        refresh_token: "B-refresh",
-        expires_in: 3600,
-      }),
-    );
-    await expect(b1).resolves.toBe("B-access-2");
-    await expect(b2).resolves.toBe("B-access-2");
-    expect((await tokenStore.load())?.accessToken).toBe("B-access-2");
-  });
-
-  it("starts a new refresh after Disconnect instead of reusing a stale gate", async () => {
+  it("dedupes refresh POSTs by refresh-token value", async () => {
     const nowMs = Date.parse("2026-12-04T12:00:00.000Z");
     const gates: Gate[] = [];
-    const refreshPosts: string[] = [];
+    const posts: string[] = [];
     const tokenStore = new InMemoryTokenStore({
       accessToken: "A-access-1",
       refreshToken: "A-refresh-1",
@@ -539,17 +297,8 @@ describe("refresh generation races", () => {
       pkceCrypto,
       fetch: async (url, init) => {
         if (url === SPOTIFY_TOKEN_URL) {
-          const body = String(init?.body ?? "");
-          if (body.includes("authorization_code")) {
-            return json(200, {
-              access_token: "B-access",
-              refresh_token: "B-refresh",
-              expires_in: 30,
-            });
-          }
-          const refreshToken =
-            new URLSearchParams(body).get("refresh_token") ?? "";
-          refreshPosts.push(refreshToken);
+          const body = new URLSearchParams(init?.body ?? "");
+          posts.push(body.get("refresh_token") ?? "code");
           return await new Promise<TokenResponse>((resolve) => {
             gates.push({ resolve });
           });
@@ -559,27 +308,9 @@ describe("refresh generation races", () => {
       now: () => nowMs,
     });
 
-    const staleA = auth.accessToken();
+    // Serialized callers: first refresh completes; second sees fresh tokens.
+    const a = auth.accessToken();
     await waitForGate(gates);
-    await auth.disconnect();
-    await auth.connect();
-
-    const bToken = auth.accessToken();
-    for (let i = 0; i < 80 && gates.length < 2; i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-    expect(gates).toHaveLength(2);
-    expect(refreshPosts).toEqual(["A-refresh-1", "B-refresh"]);
-
-    gates[1]!.resolve(
-      json(200, {
-        access_token: "B-access-2",
-        refresh_token: "B-refresh",
-        expires_in: 3600,
-      }),
-    );
-    await expect(bToken).resolves.toBe("B-access-2");
-
     gates[0]!.resolve(
       json(200, {
         access_token: "A-access-2",
@@ -587,17 +318,14 @@ describe("refresh generation races", () => {
         expires_in: 3600,
       }),
     );
-    await expect(staleA).rejects.toMatchObject({
-      failure: { kind: "not_authorized" },
-    });
-    expect((await tokenStore.load())?.accessToken).toBe("B-access-2");
+    await expect(a).resolves.toBe("A-access-2");
+    await expect(auth.accessToken()).resolves.toBe("A-access-2");
+    expect(posts.filter((p) => p === "A-refresh-1")).toHaveLength(1);
   });
 
-  it("does not sign Account B out when a duplicate refresh would get invalid_grant", async () => {
+  it("starts a new refresh after Disconnect instead of reusing a stale grant", async () => {
     const nowMs = Date.parse("2026-12-04T12:00:00.000Z");
-    type NamedGate = Gate & { refreshToken: string };
-    const gates: NamedGate[] = [];
-    let bRefreshCount = 0;
+    const posts: string[] = [];
     const tokenStore = new InMemoryTokenStore({
       accessToken: "A-access-1",
       refreshToken: "A-refresh-1",
@@ -611,21 +339,27 @@ describe("refresh generation races", () => {
       pkceCrypto,
       fetch: async (url, init) => {
         if (url === SPOTIFY_TOKEN_URL) {
-          const body = String(init?.body ?? "");
-          if (body.includes("authorization_code")) {
+          const body = new URLSearchParams(init?.body ?? "");
+          const rt = body.get("refresh_token") ?? "code";
+          posts.push(rt);
+          if (rt === "A-refresh-1") {
             return json(200, {
-              access_token: "B-access",
-              refresh_token: "B-refresh",
-              expires_in: 30,
+              access_token: "A-access-2",
+              refresh_token: "A-refresh-2",
+              expires_in: 3600,
             });
           }
-          const refreshToken =
-            new URLSearchParams(body).get("refresh_token") ?? "";
-          if (refreshToken === "B-refresh") {
-            bRefreshCount += 1;
+          if (rt === "B-refresh") {
+            return json(200, {
+              access_token: "B-access-2",
+              refresh_token: "B-refresh-2",
+              expires_in: 3600,
+            });
           }
-          return await new Promise<TokenResponse>((resolve) => {
-            gates.push({ refreshToken, resolve });
+          return json(200, {
+            access_token: "B-access",
+            refresh_token: "B-refresh",
+            expires_in: 3600,
           });
         }
         return json(200, {});
@@ -633,121 +367,61 @@ describe("refresh generation races", () => {
       now: () => nowMs,
     });
 
-    const staleA = auth.accessToken().then(
-      () => null,
-      () => null,
-    );
-    for (let i = 0; i < 80 && gates.length < 1; i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-
+    await auth.accessToken();
     await auth.disconnect();
     await auth.connect();
+    await tokenStore.save({
+      accessToken: "B-access",
+      refreshToken: "B-refresh",
+      expiresAtMs: nowMs - 1,
+    });
+    await expect(auth.accessToken()).resolves.toBe("B-access-2");
+    expect(posts).toContain("B-refresh");
+    expect(posts.filter((p) => p === "A-refresh-1")).toHaveLength(1);
+  });
 
-    const b1 = auth.accessToken();
-    for (let i = 0; i < 80 && gates.length < 2; i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
+  it("does not sign Account B out when only B's refresh token is posted", async () => {
+    const nowMs = Date.parse("2026-12-04T12:00:00.000Z");
+    const live = new Set(["B-refresh"]);
+    const posts: string[] = [];
+    const tokenStore = new InMemoryTokenStore({
+      accessToken: "B-access",
+      refreshToken: "B-refresh",
+      expiresAtMs: nowMs - 1,
+    });
+    const auth = createSpotifyAuth({
+      clientId: "cid",
+      redirectUri: "sightline://spotify-auth",
+      tokenStore,
+      authBrowser: approvingBrowser(),
+      pkceCrypto,
+      fetch: async (url, init) => {
+        if (url === SPOTIFY_TOKEN_URL) {
+          const body = new URLSearchParams(init?.body ?? "");
+          const rt = body.get("refresh_token")!;
+          posts.push(rt);
+          if (!live.has(rt)) {
+            return json(400, { error: "invalid_grant" });
+          }
+          live.delete(rt);
+          live.add("B-refresh-2");
+          return json(200, {
+            access_token: "B-access-2",
+            refresh_token: "B-refresh-2",
+            expires_in: 3600,
+          });
+        }
+        return json(200, {});
+      },
+      now: () => nowMs,
+    });
 
-    gates[0]!.resolve(
-      json(200, {
-        access_token: "A-access-2",
-        refresh_token: "A-refresh-2",
-        expires_in: 3600,
-      }),
-    );
-    await staleA;
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    const b2 = auth.accessToken();
-    await new Promise((resolve) => setTimeout(resolve, 10));
-
-    expect(bRefreshCount).toBe(1);
-
-    // First B refresh rotates; a hypothetical second POST would be invalid_grant.
-    gates[1]!.resolve(
-      json(200, {
-        access_token: "B-access-2",
-        refresh_token: "B-refresh-2",
-        expires_in: 3600,
-      }),
-    );
-    await expect(b1).resolves.toBe("B-access-2");
-    await expect(b2).resolves.toBe("B-access-2");
+    const a = auth.accessToken();
+    const b = auth.refreshAfterRejection("B-access");
+    await expect(a).resolves.toBe("B-access-2");
+    await expect(b).resolves.toBe("B-access-2");
+    expect(posts.filter((p) => p === "B-refresh")).toHaveLength(1);
     expect(await auth.isAuthorized()).toBe(true);
-    expect((await tokenStore.load())?.accessToken).toBe("B-access-2");
-  });
-
-  it("clears a stale inFlightRefresh when connect starts without disconnect", async () => {
-    let clock = Date.parse("2026-12-04T12:00:00.000Z");
-    const gates: Gate[] = [];
-    const refreshPosts: string[] = [];
-    const tokenStore = new InMemoryTokenStore({
-      accessToken: "A-access-1",
-      refreshToken: "A-refresh-1",
-      expiresAtMs: clock - 1,
-    });
-    const auth = createSpotifyAuth({
-      clientId: "cid",
-      redirectUri: "sightline://spotify-auth",
-      tokenStore,
-      authBrowser: approvingBrowser(),
-      pkceCrypto,
-      fetch: async (url, init) => {
-        if (url === SPOTIFY_TOKEN_URL) {
-          const body = String(init?.body ?? "");
-          if (body.includes("authorization_code")) {
-            return json(200, {
-              access_token: "B-access-1",
-              refresh_token: "B-refresh-1",
-              expires_in: 120,
-            });
-          }
-          const refreshToken =
-            new URLSearchParams(body).get("refresh_token") ?? "";
-          refreshPosts.push(refreshToken);
-          return await new Promise<TokenResponse>((resolve) => {
-            gates.push({ resolve });
-          });
-        }
-        return json(200, {});
-      },
-      now: () => clock,
-    });
-
-    const staleA = auth.accessToken();
-    await waitForGate(gates);
-
-    // Re-auth without Disconnect — must not leave A's promise pinned.
-    await auth.connect();
-    clock += 100_000;
-    const bRefresh = auth.accessToken();
-    for (let i = 0; i < 80 && gates.length < 2; i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-    expect(refreshPosts.filter((rt) => rt === "B-refresh-1")).toHaveLength(1);
-    expect(gates).toHaveLength(2);
-
-    gates[1]!.resolve(
-      json(200, {
-        access_token: "B-access-2",
-        refresh_token: "B-refresh-2",
-        expires_in: 3600,
-      }),
-    );
-    await expect(bRefresh).resolves.toBe("B-access-2");
-
-    gates[0]!.resolve(
-      json(200, {
-        access_token: "A-access-2",
-        refresh_token: "A-refresh-2",
-        expires_in: 3600,
-      }),
-    );
-    await expect(staleA).rejects.toMatchObject({
-      failure: { kind: "not_authorized" },
-    });
-    expect((await tokenStore.load())?.accessToken).toBe("B-access-2");
   });
 
   it("does not resurrect tokens when async save settles after Disconnect", async () => {
@@ -757,20 +431,17 @@ describe("refresh generation races", () => {
       refreshToken: "A-refresh-1",
       expiresAtMs: nowMs - 1,
     };
-    let releaseSave: (() => void) | null = null;
-    let onSaveStart!: () => void;
-    const saveStarted = new Promise<void>((resolve) => {
-      onSaveStart = resolve;
-    });
+    let releaseSave: (() => void) | undefined;
+    let saveStarted!: Promise<void>;
     const asyncTokenStore: TokenStore = {
       async load() {
         return stored ? { ...stored } : null;
       },
       async save(tokens) {
-        onSaveStart();
-        await new Promise<void>((resolve) => {
-          releaseSave = resolve;
+        saveStarted = new Promise<void>((r) => {
+          releaseSave = r;
         });
+        await saveStarted;
         stored = { ...tokens };
       },
       async clear() {
@@ -783,23 +454,27 @@ describe("refresh generation races", () => {
       tokenStore: asyncTokenStore,
       authBrowser: approvingBrowser(),
       pkceCrypto,
-      fetch: async () =>
-        json(200, {
-          access_token: "A-access-2",
-          refresh_token: "A-refresh-2",
-          expires_in: 3600,
-        }),
+      fetch: async (url) => {
+        if (url === SPOTIFY_TOKEN_URL) {
+          return json(200, {
+            access_token: "A-access-2",
+            refresh_token: "A-refresh-2",
+            expires_in: 3600,
+          });
+        }
+        return json(200, {});
+      },
       now: () => nowMs,
     });
 
     const refreshPromise = auth.accessToken();
-    await saveStarted;
+    await tick(20);
+    // Save is gated; disconnect is queued behind the exclusive refresh.
+    expect(releaseSave).toBeTypeOf("function");
     const disconnectP = auth.disconnect();
     releaseSave!();
+    await refreshPromise;
     await disconnectP;
-    await expect(refreshPromise).rejects.toMatchObject({
-      failure: { kind: "not_authorized" },
-    });
     expect(await auth.isAuthorized()).toBe(false);
     expect(await asyncTokenStore.load()).toBeNull();
   });

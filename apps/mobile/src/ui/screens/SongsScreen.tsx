@@ -66,6 +66,8 @@ export function SongsScreen({ services, busy, onPractice, onBack }: Props) {
   const [browse, setBrowse] = useState<Browse>({ kind: "idle" });
   const [notice, setNotice] = useState<Notice | null>(null);
   const [canOpenInSpotify, setCanOpenInSpotify] = useState(false);
+  /** True while authorize/disconnect is in flight — buttons stay disabled. */
+  const [authBusy, setAuthBusy] = useState(false);
   const browseRequest = useRef(0);
 
   useEffect(() => {
@@ -133,7 +135,11 @@ export function SongsScreen({ services, busy, onPractice, onBack }: Props) {
   }
 
   async function connect() {
+    if (authBusy || busy) {
+      return;
+    }
     setNotice(null);
+    setAuthBusy(true);
     setConnection({ kind: "connecting" });
     try {
       await port.authorize();
@@ -141,12 +147,18 @@ export function SongsScreen({ services, busy, onPractice, onBack }: Props) {
     } catch (error) {
       setConnection({ kind: "disconnected" });
       showFailure(error);
+    } finally {
+      setAuthBusy(false);
     }
   }
 
   async function disconnect() {
+    if (authBusy || busy) {
+      return;
+    }
     browseRequest.current += 1;
     setNotice(null);
+    setAuthBusy(true);
     try {
       await port.disconnect();
       setConnection({ kind: "disconnected" });
@@ -155,6 +167,8 @@ export function SongsScreen({ services, busy, onPractice, onBack }: Props) {
       setConnection({ kind: "disconnected" });
       setBrowse({ kind: "idle" });
       showFailure(error);
+    } finally {
+      setAuthBusy(false);
     }
   }
 
@@ -269,10 +283,16 @@ export function SongsScreen({ services, busy, onPractice, onBack }: Props) {
         <View style={styles.connectBox}>
           <Pressable
             accessibilityRole="button"
+            accessibilityState={{ disabled: authBusy || busy }}
+            disabled={authBusy || busy}
             onPress={() => {
               void connect();
             }}
-            style={({ pressed }) => [styles.cta, pressed && styles.pressed]}
+            style={({ pressed }) => [
+              styles.cta,
+              (authBusy || busy) && styles.ctaDisabled,
+              pressed && !(authBusy || busy) && styles.pressed,
+            ]}
           >
             <Text style={styles.ctaText}>
               {isDemo ? "Open demo library" : "Connect Spotify"}
@@ -314,6 +334,8 @@ export function SongsScreen({ services, busy, onPractice, onBack }: Props) {
           </Pressable>
           <Pressable
             accessibilityRole="button"
+            accessibilityState={{ disabled: authBusy || busy }}
+            disabled={authBusy || busy}
             onPress={() => {
               void disconnect();
             }}
@@ -403,6 +425,8 @@ export function SongsScreen({ services, busy, onPractice, onBack }: Props) {
 
           <Pressable
             accessibilityRole="button"
+            accessibilityState={{ disabled: authBusy || busy }}
+            disabled={authBusy || busy}
             onPress={() => {
               void disconnect();
             }}
