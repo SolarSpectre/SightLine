@@ -1,8 +1,15 @@
 import { useMemo, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
-import { createAppServices } from "../application";
+import {
+  createAppServices,
+  createMemorySyncStore,
+  isOnboardingComplete,
+  markOnboardingComplete,
+} from "../application";
+import { createExpoSyncStore } from "../application/create-expo-sync-store";
 import type { Instrument, PracticeMode, PracticeSession } from "../domain";
+import type { SyncStore } from "../ports";
 import { initialPhase, type AppPhase } from "./phase";
 import { HomeScreen } from "./screens/HomeScreen";
 import { OnboardingScreen } from "./screens/OnboardingScreen";
@@ -14,9 +21,28 @@ import { colors } from "./theme";
 
 const FEEDBACK_MS = 900;
 
+function openAppSyncStore(): SyncStore {
+  try {
+    return createExpoSyncStore();
+  } catch {
+    return createMemorySyncStore();
+  }
+}
+
 export default function App() {
-  const services = useMemo(() => createAppServices(), []);
-  const [phase, setPhase] = useState<AppPhase>(initialPhase);
+  const services = useMemo(
+    () => createAppServices({ syncStore: openAppSyncStore() }),
+    [],
+  );
+  const [phase, setPhase] = useState<AppPhase>(() => {
+    if (isOnboardingComplete(services.sync)) {
+      return {
+        kind: "home",
+        instrument: services.learner.get().instrument,
+      };
+    }
+    return initialPhase();
+  });
   const [busy, setBusy] = useState(false);
   /** Sync lock — React state alone cannot stop same-frame double taps. */
   const inFlight = useRef(false);
@@ -199,9 +225,12 @@ export default function App() {
       <StatusBar style="light" />
       {phase.kind === "onboarding" ? (
         <OnboardingScreen
-          onChoose={(instrument) =>
-            setPhase({ kind: "home", instrument })
-          }
+          onChoose={(instrument) => {
+            services.learner.setInstrument(instrument);
+            services.sync.cacheSet("learnerProfile", services.learner.get());
+            markOnboardingComplete(services.sync);
+            setPhase({ kind: "home", instrument });
+          }}
         />
       ) : null}
 

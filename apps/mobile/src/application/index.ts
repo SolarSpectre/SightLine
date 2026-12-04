@@ -4,5 +4,9 @@ export {
 } from "./practice-engine";
 export {
   createAppServices,
+  isOnboardingComplete,
+  markOnboardingComplete,
   type AppServices,
+  type CreateAppServicesOptions,
 } from "./create-app-services";
+export { createMemorySyncStore } from "./create-sync-store";

@@ -40,11 +40,13 @@ function parseJson(text: string): ParsedJson {
  * A stored cache value that fails to parse reads as a miss. A stored event
  * that fails to parse moves to quarantine, so it cannot block later events.
  */
+/** Serializes drain across every StorageSyncStore that shares a SyncStorage. */
+const drainTailByStorage = new WeakMap<object, Promise<unknown>>();
+
 export class StorageSyncStore implements SyncStore {
   private readonly storage: SyncStorage;
   private readonly transport: SyncTransport;
   private readonly onCorrupt: (record: CorruptRecord) => void;
-  private lastDrain: Promise<unknown> = Promise.resolve();
 
   constructor(options: StorageSyncStoreOptions) {
     this.storage = options.storage;
@@ -124,11 +126,13 @@ export class StorageSyncStore implements SyncStore {
    * the pushed events. Resolves with the events it removed. Rejects with the
    * transport's error, and then every event stays pending for the next call.
    *
-   * Calls run one at a time, so no event is returned by two calls.
+   * Calls run one at a time per SyncStorage, including across store instances
+   * that share the same storage.
    */
   drainOutbox(): Promise<PracticeEvent[]> {
-    const drain = this.lastDrain.then(() => this.drainPending());
-    this.lastDrain = drain.catch(() => undefined);
+    const previous = drainTailByStorage.get(this.storage) ?? Promise.resolve();
+    const drain = previous.catch(() => undefined).then(() => this.drainPending());
+    drainTailByStorage.set(this.storage, drain.catch(() => undefined));
     return drain;
   }
 

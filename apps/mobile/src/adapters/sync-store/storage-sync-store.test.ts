@@ -284,27 +284,31 @@ for (const kind of STORAGE_KINDS) {
         it("re-sends the same event ids after a crash between push and removal", async () => {
           const receiver = new InMemorySyncTransport();
           const sentIds: string[][] = [];
-          const crashAfterDelivery: SyncTransport = {
+          const { storage, store: beforeCrash } = launch({
             async push(batch) {
               sentIds.push(batch.map((entry) => entry.eventId));
               await receiver.push(batch);
-              return new Promise(() => {});
             },
+          });
+          const realAck = storage.ackOutboxThrough.bind(storage);
+          storage.ackOutboxThrough = () => {
+            throw new Error("simulated crash after push");
           };
-          const beforeCrash = launch(crashAfterDelivery).store;
           SESSION_EVENTS.forEach((event) => beforeCrash.enqueue(event));
-          void beforeCrash.drainOutbox();
-          await vi.waitFor(() =>
-            expect(receiver.received()).toEqual(SESSION_EVENTS),
+          await expect(beforeCrash.drainOutbox()).rejects.toThrow(
+            /simulated crash/,
           );
+          expect(receiver.received()).toEqual(SESSION_EVENTS);
+          expect(storage.pendingOutbox().length).toBe(SESSION_EVENTS.length);
+          storage.ackOutboxThrough = realAck;
 
-          const afterCrash: SyncTransport = {
+          const afterCrash = launch({
             async push(batch) {
               sentIds.push(batch.map((entry) => entry.eventId));
               await receiver.push(batch);
             },
-          };
-          const drained = await launch(afterCrash).store.drainOutbox();
+          }).store;
+          const drained = await afterCrash.drainOutbox();
 
           expect(drained).toEqual(SESSION_EVENTS);
           expect(sentIds[1]).toEqual(sentIds[0]);

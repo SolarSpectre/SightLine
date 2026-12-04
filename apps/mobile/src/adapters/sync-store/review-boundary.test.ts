@@ -216,4 +216,60 @@ describe("strict boundary guards", () => {
       fixture.cleanup();
     }
   });
+
+  it("rejects empty sessionId and negative latencyMs at enqueue", () => {
+    const fixture = STORAGE_KINDS[0]!.create();
+    try {
+      const store = new StorageSyncStore({
+        storage: fixture.reopen(),
+        transport: new InMemorySyncTransport(),
+      });
+      expect(() =>
+        store.enqueue({
+          type: "session_started",
+          sessionId: "" as never,
+          at: at(1),
+        }),
+      ).toThrow(TypeError);
+      expect(() =>
+        store.enqueue({
+          type: "attempt_recorded",
+          sessionId: asSessionId("s1"),
+          attempt: {
+            drillId: "d1",
+            at: at(2),
+            result: "hit",
+            latencyMs: -100,
+          },
+        }),
+      ).toThrow(TypeError);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+});
+
+describe("multi-instance drain lock", () => {
+  it("does not double-push when two stores share one storage", async () => {
+    const storage = new (
+      await import("./in-memory-sync-storage")
+    ).InMemorySyncStorage();
+    const pushes: number[] = [];
+    const transport = {
+      async push(batch: readonly { eventId: string }[]) {
+        pushes.push(batch.length);
+        await new Promise((r) => setTimeout(r, 20));
+      },
+    };
+    const a = new StorageSyncStore({ storage, transport });
+    const b = new StorageSyncStore({ storage, transport });
+    a.enqueue(sessionStarted);
+    a.enqueue(attemptRecorded);
+
+    const [ra, rb] = await Promise.all([a.drainOutbox(), b.drainOutbox()]);
+    const returned = [...ra, ...rb];
+    expect(pushes).toEqual([2]);
+    expect(returned).toHaveLength(2);
+    expect(storage.pendingOutbox()).toEqual([]);
+  });
 });
