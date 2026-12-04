@@ -1,9 +1,11 @@
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { StaffView } from "@sightline/notation";
 import type { Attempt, Instrument, PracticeSession } from "../../domain";
 import { FeedbackBanner } from "../components/FeedbackBanner";
 import { PianoTapPad } from "../components/PianoTapPad";
 import { VoiceSelfGrade } from "../components/VoiceSelfGrade";
+import { pianoKeyRangeForDrill } from "../piano-range";
+import { practiceDisplayIndex } from "../practice-display";
 import { colors, space } from "../theme";
 
 type Props = {
@@ -13,23 +15,8 @@ type Props = {
   busy?: boolean;
   onPianoSubmit: (pitchesMidi: number[]) => void;
   onVoiceGrade: (choice: "hit" | "miss") => void;
+  onExit: () => void;
 };
-
-function paletteForDrill(session: PracticeSession, drillIndex: number): number[] {
-  const drill = session.planned[drillIndex];
-  if (!drill) {
-    return [60, 62, 64, 65, 67];
-  }
-  const fromStaff = drill.notation.events
-    .map((e) => e.pitchMidi)
-    .filter((p): p is number => p != null);
-  if (drill.expected.kind === "pitch_sequence") {
-    return [...new Set([...drill.expected.pitchesMidi, ...fromStaff])];
-  }
-  return [...new Set(fromStaff)].length > 0
-    ? [...new Set(fromStaff)]
-    : [60, 62, 64, 65, 67];
-}
 
 export function PracticeScreen({
   instrument,
@@ -38,15 +25,27 @@ export function PracticeScreen({
   busy,
   onPianoSubmit,
   onVoiceGrade,
+  onExit,
 }: Props) {
-  const displayIndex = feedback?.drillIndex ?? session.index;
+  const displayIndex = practiceDisplayIndex(session, feedback);
   const drill = session.planned[displayIndex];
   const progress = `${Math.min(displayIndex + 1, session.planned.length)} / ${session.planned.length}`;
   const showingFeedback = Boolean(feedback);
 
   return (
     <View style={styles.screen}>
-      <Text style={styles.brand}>Sightline</Text>
+      <View style={styles.topRow}>
+        <Text style={styles.brand}>Sightline</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back to home"
+          disabled={busy}
+          onPress={onExit}
+          style={({ pressed }) => [styles.back, pressed && styles.dim]}
+        >
+          <Text style={styles.backText}>Home</Text>
+        </Pressable>
+      </View>
       <Text style={styles.progress}>Drill {progress}</Text>
 
       {drill ? (
@@ -65,7 +64,7 @@ export function PracticeScreen({
 
           {instrument === "piano" ? (
             <PianoTapPad
-              palette={paletteForDrill(session, displayIndex)}
+              palette={pianoKeyRangeForDrill(drill)}
               disabled={busy || showingFeedback}
               onSubmit={onPianoSubmit}
             />
@@ -91,12 +90,29 @@ const styles = StyleSheet.create({
     paddingTop: 56,
     gap: space.md,
   },
+  topRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
   brand: {
     color: colors.accent,
     fontSize: 16,
     fontWeight: "700",
     letterSpacing: 1.2,
     textTransform: "uppercase",
+  },
+  back: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  backText: {
+    color: colors.textMuted,
+    fontSize: 14,
+    fontWeight: "600",
   },
   progress: {
     color: colors.textMuted,
@@ -113,6 +129,9 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     borderWidth: 1,
     borderColor: colors.border,
-    minHeight: 140,
+    minHeight: 160,
+  },
+  dim: {
+    opacity: 0.6,
   },
 });

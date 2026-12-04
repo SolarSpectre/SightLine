@@ -1,48 +1,55 @@
 import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { midiToPitchName } from "@sightline/notation";
 import { colors, space } from "../theme";
 
 type Props = {
-  /** MIDI pitches to offer (usually around the drill). */
+  /** Chromatic MIDI pitches to offer (full octave+, never answer-only). */
   palette: number[];
   disabled?: boolean;
   onSubmit: (pitchesMidi: number[]) => void;
 };
 
+const BLACK_OFFSETS = new Set([1, 3, 6, 8, 10]);
+
+/**
+ * Piano-like pad without pitch-name labels so learners must read the staff.
+ * Screen-reader labels stay generic ("piano key") to avoid giving the answer.
+ */
 export function PianoTapPad({ palette, disabled, onSubmit }: Props) {
   const [taps, setTaps] = useState<number[]>([]);
-  const uniquePalette = useMemo(
+  const keys = useMemo(
     () => [...new Set(palette)].sort((a, b) => a - b),
     [palette],
   );
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.caption}>Tap the pitches in order</Text>
+      <Text style={styles.caption}>Play the notes you see, in order</Text>
       <View style={styles.keys}>
-        {uniquePalette.map((midi) => (
-          <Pressable
-            key={midi}
-            accessibilityRole="button"
-            accessibilityLabel={`Play ${midiToPitchName(midi)}`}
-            disabled={disabled}
-            onPress={() => setTaps((prev) => [...prev, midi])}
-            style={({ pressed }) => [
-              styles.key,
-              pressed && styles.keyPressed,
-              disabled && styles.dim,
-            ]}
-          >
-            <Text style={styles.keyText}>{midiToPitchName(midi)}</Text>
-          </Pressable>
-        ))}
+        {keys.map((midi, i) => {
+          const isBlack = BLACK_OFFSETS.has(((midi % 12) + 12) % 12);
+          return (
+            <Pressable
+              key={midi}
+              accessibilityRole="button"
+              accessibilityLabel={`Piano key ${i + 1}`}
+              disabled={disabled}
+              onPress={() => setTaps((prev) => [...prev, midi])}
+              style={({ pressed }) => [
+                styles.key,
+                isBlack ? styles.blackKey : styles.whiteKey,
+                pressed && styles.keyPressed,
+                disabled && styles.dim,
+              ]}
+            />
+          );
+        })}
       </View>
 
       <Text style={styles.sequence} accessibilityLiveRegion="polite">
         {taps.length === 0
           ? "No notes yet"
-          : taps.map(midiToPitchName).join(" · ")}
+          : `${taps.length} note${taps.length === 1 ? "" : "s"} tapped`}
       </Text>
 
       <View style={styles.row}>
@@ -89,26 +96,28 @@ const styles = StyleSheet.create({
   keys: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: space.xs,
+    gap: 4,
+    alignItems: "flex-end",
   },
   key: {
-    backgroundColor: colors.bgElevated,
-    borderColor: colors.border,
+    borderRadius: 4,
     borderWidth: 1,
-    borderRadius: 8,
-    paddingVertical: space.sm,
-    paddingHorizontal: space.sm,
-    minWidth: 52,
-    alignItems: "center",
+    borderColor: colors.border,
+  },
+  whiteKey: {
+    width: 28,
+    height: 72,
+    backgroundColor: colors.pianoWhite,
+  },
+  blackKey: {
+    width: 22,
+    height: 48,
+    backgroundColor: colors.pianoBlack,
+    marginHorizontal: -2,
   },
   keyPressed: {
-    backgroundColor: colors.accentDim,
+    backgroundColor: colors.accent,
     borderColor: colors.accent,
-  },
-  keyText: {
-    color: colors.text,
-    fontWeight: "600",
-    fontSize: 13,
   },
   sequence: {
     color: colors.text,

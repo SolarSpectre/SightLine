@@ -1,4 +1,12 @@
-import { ledgerStepsFor, midiToStaffStep } from "./pitch";
+import { keySignatureMarks, ledgerStepsFor, spellPitch } from "./pitch";
+import {
+  assignBeams,
+  flagCount,
+  isFilledHead,
+  noteValueFromBeats,
+  stemDirectionFor,
+  stemEndY,
+} from "./rhythm";
 import type {
   LaidOutNote,
   LayoutOptions,
@@ -7,14 +15,17 @@ import type {
   StaffLine,
 } from "./types";
 
+export const CLEF_RESERVE_PX = 44;
+export const KEY_SIG_SPACING = 10;
+export const TIME_SIG_WIDTH = 22;
+
 const DEFAULTS = {
   width: 360,
-  height: 140,
+  height: 160,
   paddingX: 16,
-  staffTop: 36,
+  staffTop: 40,
   lineSpacing: 12,
   pxPerBeat: 48,
-  clefReserve: 44,
 } as const;
 
 /**
@@ -34,11 +45,37 @@ export function layoutStaff(
 
   const lines: StaffLine[] = [];
   for (let i = 0; i < 5; i += 1) {
-    // i=0 is top line (staff step 8); i=4 is bottom (staff step 0)
     lines.push({ y: staffTop + i * lineSpacing });
   }
 
-  const noteStartX = paddingX + DEFAULTS.clefReserve;
+  const clefX = paddingX + 8;
+  const clefY = staffTop + 2 * lineSpacing;
+
+  const keyStartX = paddingX + CLEF_RESERVE_PX;
+  const keyAccidentals = keySignatureMarks(
+    snippet.keySignature,
+    snippet.clef,
+    keyStartX,
+    staffTop,
+    lineSpacing,
+    KEY_SIG_SPACING,
+  );
+  const keyWidth =
+    keyAccidentals.length > 0
+      ? keyAccidentals.length * KEY_SIG_SPACING + 6
+      : 0;
+
+  const timeX = keyStartX + keyWidth;
+  const timeSignature = {
+    numerator: snippet.timeSignature.numerator,
+    denominator: snippet.timeSignature.denominator,
+    x: timeX,
+    y: staffTop + 2 * lineSpacing,
+  };
+
+  const clefReserve = CLEF_RESERVE_PX + keyWidth + TIME_SIG_WIDTH;
+  const noteStartX = paddingX + clefReserve;
+
   let totalBeats = 0;
   for (const event of snippet.events) {
     totalBeats = Math.max(totalBeats, event.startBeat + event.durationBeats);
@@ -49,29 +86,44 @@ export function layoutStaff(
 
   const notes: LaidOutNote[] = snippet.events.map((event, eventIndex) => {
     const isRest = event.pitchMidi == null;
-    const staffStep = isRest
-      ? 4 // rest hangs around middle staff
-      : midiToStaffStep(event.pitchMidi!, snippet.clef);
-    const y = staffStepToY(staffStep, staffTop, lineSpacing);
+    const spelled = isRest
+      ? { staffStep: 4, accidental: null }
+      : spellPitch(event.pitchMidi!, snippet.clef, snippet.keySignature);
+    const noteValue = noteValueFromBeats(event.durationBeats);
+    const filled = isFilledHead(noteValue);
+    const stemDirection =
+      isRest || noteValue === "whole"
+        ? null
+        : stemDirectionFor(spelled.staffStep);
+    const y = staffStepToY(spelled.staffStep, staffTop, lineSpacing);
     const x = noteStartX + event.startBeat * pxPerBeat;
+    const flags =
+      stemDirection && noteValue !== "half" ? flagCount(noteValue) : 0;
     return {
       eventIndex,
       pitchMidi: event.pitchMidi ?? null,
       isRest,
-      staffStep,
+      staffStep: spelled.staffStep,
       x,
       y,
       durationBeats: event.durationBeats,
-      ledgerSteps: isRest ? [] : ledgerStepsFor(staffStep),
+      ledgerSteps: isRest ? [] : ledgerStepsFor(spelled.staffStep),
+      accidental: spelled.accidental,
+      noteValue,
+      filled,
+      stemDirection,
+      stemEndY:
+        stemDirection == null
+          ? null
+          : stemEndY(y, stemDirection, lineSpacing),
+      flags,
+      beamGroupId: null,
     };
   });
 
-  // Clef glyph sits centered on the staff vertically.
-  const clefY = staffTop + 2 * lineSpacing;
-  const clefX = paddingX + 8;
+  const beams = assignBeams(notes, lineSpacing);
 
-  // Grow width if notes spill past the default box.
-  const maxNoteX = notes.reduce((m, n) => Math.max(m, n.x + 24), noteStartX);
+  const maxNoteX = notes.reduce((m, n) => Math.max(m, n.x + 28), noteStartX);
   const computedWidth = Math.max(width, maxNoteX + paddingX);
 
   return {
@@ -79,11 +131,17 @@ export function layoutStaff(
     height,
     staffTop,
     lineSpacing,
+    clefReserve,
+    noteStartX,
     clef: snippet.clef,
     clefX,
     clefY,
+    keySignature: snippet.keySignature,
+    keyAccidentals,
+    timeSignature,
     lines,
     notes,
+    beams,
     totalBeats,
   };
 }
@@ -94,7 +152,6 @@ export function staffStepToY(
   staffTop: number,
   lineSpacing: number,
 ): number {
-  // Bottom line (step 0) is staffTop + 4*lineSpacing.
   return staffTop + (8 - staffStep) * (lineSpacing / 2);
 }
 

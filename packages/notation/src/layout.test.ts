@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { layoutStaff, staffStepToY } from "./layout";
+import { buildStaffDrawables } from "./drawables";
+import {
+  CLEF_RESERVE_PX,
+  layoutStaff,
+  staffStepToY,
+} from "./layout";
 import {
   ledgerStepsFor,
   midiToPitchName,
   midiToStaffStep,
+  spellPitch,
 } from "./pitch";
+import { noteValueFromBeats } from "./rhythm";
 import { beatsToMs } from "./tempo";
 import type { NotationSnippet } from "./types";
 
@@ -54,19 +61,99 @@ describe("ledgerStepsFor", () => {
     expect(ledgerStepsFor(8)).toEqual([]);
   });
 
-  it("draws ledgers above the staff", () => {
-    expect(ledgerStepsFor(10)).toEqual([10]);
-    expect(ledgerStepsFor(11)).toEqual([10]);
+  it("draws two ledgers for C6 above the staff (steps 10 and 12)", () => {
+    // C6 MIDI 84 → staff step 12 on treble; kills upper-ledger +=4 mutant.
+    expect(midiToStaffStep(84, "treble")).toBe(12);
+    expect(ledgerStepsFor(12)).toEqual([10, 12]);
   });
 });
 
-describe("layoutStaff", () => {
+describe("spellPitch / keySignature", () => {
+  it("puts C and C# on the same staff step but marks C# with a sharp", () => {
+    const c = spellPitch(60, "treble", 0);
+    const cs = spellPitch(61, "treble", 0);
+    expect(c.staffStep).toBe(cs.staffStep);
+    expect(c.accidental).toBeNull();
+    expect(cs.accidental).toBe("sharp");
+  });
+
+  it("omits the notehead sharp for F# when the key signature has two sharps", () => {
+    const inC = spellPitch(66, "treble", 0);
+    const inD = spellPitch(66, "treble", 2);
+    expect(inC.accidental).toBe("sharp");
+    expect(inD.accidental).toBeNull();
+    expect(inC.staffStep).toBe(inD.staffStep);
+  });
+
+  it("lays out key-signature accidentals and a time signature", () => {
+    const layout = layoutStaff({
+      ...pianoSteps,
+      keySignature: 2,
+      events: [{ pitchMidi: 66, durationBeats: 1, startBeat: 0 }],
+    });
+    expect(layout.keyAccidentals).toHaveLength(2);
+    expect(layout.keyAccidentals.every((m) => m.kind === "sharp")).toBe(true);
+    expect(layout.timeSignature.numerator).toBe(4);
+    expect(layout.timeSignature.denominator).toBe(4);
+    expect(layout.notes[0]!.accidental).toBeNull();
+  });
+});
+
+describe("rhythm layout", () => {
+  it("marks half notes hollow with stems and quarters filled", () => {
+    const layout = layoutStaff({
+      ...pianoSteps,
+      events: [
+        { pitchMidi: 64, durationBeats: 2, startBeat: 0 },
+        { pitchMidi: 67, durationBeats: 1, startBeat: 2 },
+      ],
+    });
+    const half = layout.notes[0]!;
+    const quarter = layout.notes[1]!;
+    expect(half.noteValue).toBe("half");
+    expect(half.filled).toBe(false);
+    expect(half.stemDirection).not.toBeNull();
+    expect(quarter.noteValue).toBe("quarter");
+    expect(quarter.filled).toBe(true);
+  });
+
+  it("beams consecutive eighths and exposes time signature in drawables", () => {
+    const layout = layoutStaff({
+      ...pianoSteps,
+      events: [
+        { pitchMidi: 64, durationBeats: 0.5, startBeat: 0 },
+        { pitchMidi: 65, durationBeats: 0.5, startBeat: 0.5 },
+        { pitchMidi: 67, durationBeats: 0.5, startBeat: 1 },
+        { pitchMidi: 69, durationBeats: 0.5, startBeat: 1.5 },
+      ],
+    });
+    expect(layout.notes.every((n) => n.noteValue === "eighth")).toBe(true);
+    expect(layout.beams.length).toBeGreaterThan(0);
+    expect(noteValueFromBeats(0.5)).toBe("eighth");
+
+    const drawables = buildStaffDrawables(layout);
+    expect(drawables.some((d) => d.kind === "beam")).toBe(true);
+    expect(drawables.some((d) => d.kind === "timeSignature")).toBe(true);
+    expect(drawables.some((d) => d.kind === "stem")).toBe(true);
+  });
+});
+
+describe("layoutStaff geometry", () => {
   it("lays out treble staff lines top-to-bottom with increasing y", () => {
     const layout = layoutStaff(pianoSteps);
     expect(layout.lines).toHaveLength(5);
     for (let i = 1; i < layout.lines.length; i += 1) {
       expect(layout.lines[i]!.y).toBeGreaterThan(layout.lines[i - 1]!.y);
     }
+  });
+
+  it("reserves clef space so the first note starts after CLEF_RESERVE_PX", () => {
+    // Kills clefReserve→0 mutant: noteStartX must include the reserve.
+    const layout = layoutStaff(pianoSteps, { paddingX: 16 });
+    expect(layout.clefReserve).toBeGreaterThanOrEqual(CLEF_RESERVE_PX);
+    expect(layout.noteStartX).toBe(16 + layout.clefReserve);
+    expect(layout.notes[0]!.x).toBeGreaterThanOrEqual(layout.noteStartX);
+    expect(layout.notes[0]!.x).toBeGreaterThan(layout.clefX + 20);
   });
 
   it("orders note x by startBeat and keeps C4 below the bottom line", () => {
@@ -105,6 +192,40 @@ describe("layoutStaff", () => {
   it("reports totalBeats from the farthest event end", () => {
     const layout = layoutStaff(pianoSteps);
     expect(layout.totalBeats).toBe(4);
+  });
+});
+
+describe("buildStaffDrawables", () => {
+  it("emits a ledger drawable for every ledger step including C6", () => {
+    // Kills StaffView ledger-removal mutant: drawables are what StaffView renders.
+    const layout = layoutStaff({
+      ...pianoSteps,
+      events: [
+        { pitchMidi: 60, durationBeats: 1, startBeat: 0 },
+        { pitchMidi: 84, durationBeats: 1, startBeat: 1 },
+      ],
+    });
+    const c6 = layout.notes.find((n) => n.pitchMidi === 84)!;
+    expect(c6.ledgerSteps).toEqual([10, 12]);
+
+    const drawables = buildStaffDrawables(layout);
+    const ledgers = drawables.filter((d) => d.kind === "ledger");
+    expect(ledgers.length).toBeGreaterThanOrEqual(3); // C4×1 + C6×2
+    const c6Ledgers = ledgers.filter((d) => d.eventIndex === c6.eventIndex);
+    expect(c6Ledgers).toHaveLength(2);
+  });
+
+  it("emits accidental drawables for chromatic pitches in C major", () => {
+    const layout = layoutStaff({
+      ...pianoSteps,
+      events: [{ pitchMidi: 66, durationBeats: 1, startBeat: 0 }],
+    });
+    const drawables = buildStaffDrawables(layout);
+    expect(
+      drawables.some(
+        (d) => d.kind === "accidental" && d.accidental === "sharp",
+      ),
+    ).toBe(true);
   });
 });
 

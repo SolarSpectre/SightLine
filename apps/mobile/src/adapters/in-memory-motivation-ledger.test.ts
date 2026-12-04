@@ -48,4 +48,25 @@ describe("InMemoryMotivationLedger", () => {
     });
     expect(ledger.today()).toEqual(before);
   });
+
+  it("breaks the streak after a skipped calendar day", () => {
+    let clock = Date.parse("2026-12-01T12:00:00.000Z");
+    const ledger = new InMemoryMotivationLedger({
+      now: () => new Date(clock),
+    });
+    ledger.apply({
+      type: "session_completed",
+      sessionId: asSessionId("s1"),
+      at: asISODateTime("2026-12-01T12:00:00.000Z"),
+      minutes: 15,
+    });
+    expect(ledger.streak().current).toBe(1);
+
+    // Skip Dec 2 entirely — land on Dec 3.
+    clock = Date.parse("2026-12-03T12:00:00.000Z");
+    expect(ledger.today().completedMinutes).toBe(0);
+    expect(ledger.today().met).toBe(false);
+    expect(ledger.streak().current).toBe(0);
+    expect(ledger.streak().best).toBe(1);
+  });
 });

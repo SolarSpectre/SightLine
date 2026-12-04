@@ -34,6 +34,18 @@ export default function App() {
     }
   }
 
+  async function exitPractice(instrument: Instrument) {
+    setBusy(true);
+    try {
+      if (services.engine.current()) {
+        await services.engine.endSession();
+      }
+      setPhase({ kind: "home", instrument });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function finishSession(
     instrument: Instrument,
     _sessionAfter: PracticeSession,
@@ -166,6 +178,9 @@ export default function App() {
           }}
           onVoiceGrade={(choice) => {
             void submitVoice(choice);
+          }}
+          onExit={() => {
+            void exitPractice(phase.instrument);
           }}
         />
       ) : null}

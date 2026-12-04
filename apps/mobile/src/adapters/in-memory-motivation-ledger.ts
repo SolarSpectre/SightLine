@@ -1,5 +1,6 @@
 import {
   applyPracticeEvent,
+  consecutiveDay,
   initialMotivationState,
   type DailyGoalState,
   type MotivationState,
@@ -66,6 +67,18 @@ export class InMemoryMotivationLedger implements MotivationLedger {
     if (this.state.daily.date === today) {
       return;
     }
+    // Break the streak when the learner skipped at least one calendar day.
+    let streak = this.state.streak;
+    if (
+      streak.lastMetDate != null &&
+      streak.lastMetDate !== today &&
+      !consecutiveDay(streak.lastMetDate, today)
+    ) {
+      streak = {
+        ...streak,
+        current: 0,
+      };
+    }
     this.state = {
       ...this.state,
       daily: {
@@ -74,6 +87,7 @@ export class InMemoryMotivationLedger implements MotivationLedger {
         completedMinutes: 0,
         met: false,
       },
+      streak,
     };
   }
 
