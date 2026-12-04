@@ -6,3 +6,5 @@ export * from "./motivation";
 export * from "./skills";
 export * from "./clone";
 export * from "./notation-invariants";
+export * from "./spotify-error";
+export * from "./song-target";

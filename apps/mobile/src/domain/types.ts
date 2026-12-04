@@ -45,18 +45,52 @@ export type LearnerSnapshot = {
   dailyGoalMinutes: number;
 };
 
+/** Pitch class 0..11 with 0 = C, as Spotify reports keys. */
+export type SongKey = { pitchClass: number; mode: "major" | "minor" };
+
+/**
+ * Browse/import source for Spotify pickers.
+ * Distinct from SongTarget.source (stable string union for SyncStore).
+ */
+export type SongBrowseSource =
+  | { kind: "liked" }
+  | { kind: "playlist"; playlistId: string };
+
+/** @deprecated alias — prefer SongBrowseSource */
+export type SongSource = SongBrowseSource;
+
+/**
+ * Imported song practice target.
+ * Shape kept stable for SyncStore: string source + optional playlistId.
+ * completionRatio is owned by MotivationLedger; store joins it on read.
+ */
 export type SongTarget = {
   spotifyTrackId: string;
+  /** `spotify:track:<id>` when known. Never an audio URL. */
+  uri?: string;
   title: string;
   artists: string[];
   imageUrl?: string;
   durationMs: number;
+  key?: SongKey;
+  tempoBpm?: number;
   source: "liked" | "playlist";
   playlistId?: string;
+  /**
+   * Last metadata write (import/re-import). Optional for older SyncStore blobs.
+   * Peer-tab merge prefers the newer stamp so an idle tab cannot revert source.
+   */
+  updatedAt?: ISODateTime;
   practiceStatus: "queued" | "active" | "finished";
   /** 0..1; owned by MotivationLedger updates via events. */
   completionRatio: number;
 };
+
+/** Metadata a SongTargetStore holds without progress fields. */
+export type SongTargetRecord = Omit<
+  SongTarget,
+  "practiceStatus" | "completionRatio"
+>;
 
 /** Single note or rest on a staff (pure data; rendering lives in packages/notation). */
 export type NotationEvent = {
@@ -169,10 +203,21 @@ export type MotivationState = {
 /** Spotify track metadata as seen by ports (adapters map API → this). */
 export type SpotifyTrackMeta = {
   spotifyTrackId: string;
+  /** `spotify:track:<id>`. Opens the track in Spotify. Never an audio URL. */
+  uri: string;
   title: string;
   artists: string[];
   imageUrl?: string;
   durationMs: number;
+  key?: SongKey;
+  tempoBpm?: number;
+};
+
+export type SpotifyPlaylistMeta = {
+  playlistId: string;
+  name: string;
+  imageUrl?: string;
+  trackCount: number;
 };
 
 export type PracticeMode = "sight_reading" | "theory" | "song_linked";
