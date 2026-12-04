@@ -40,7 +40,10 @@ export class InMemorySongTargetStore implements SongTargetStore {
   ): void {
     const browse = normalizeBrowseSource(source, playlistId);
     for (const track of meta) {
-      const next = toSongTargetRecord(track, browse);
+      // Never store blank titles — SyncStore rejects them and would wedge practice.
+      const title =
+        track.title.trim().length > 0 ? track.title : "Untitled track";
+      const next = toSongTargetRecord({ ...track, title }, browse);
       const previous = this.records.get(track.spotifyTrackId);
       this.records.set(
         track.spotifyTrackId,

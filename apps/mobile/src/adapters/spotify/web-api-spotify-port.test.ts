@@ -677,6 +677,27 @@ describe("error mapping", () => {
 
     expect(track).not.toHaveProperty("imageUrl");
   });
+
+  it("normalizes a blank Spotify track name to a non-empty title", async () => {
+    const { port } = buildLivePort({
+      api: [
+        page([
+          {
+            track: wireTrack("blank", { name: "" }),
+          },
+          {
+            track: wireTrack("named", { name: "Clair de Lune" }),
+          },
+        ]),
+      ],
+    });
+
+    const tracks = await port.fetchLiked(10);
+    expect(tracks.map((t) => t.title)).toEqual([
+      "Untitled track",
+      "Clair de Lune",
+    ]);
+  });
 });
 
 describe("playback", () => {

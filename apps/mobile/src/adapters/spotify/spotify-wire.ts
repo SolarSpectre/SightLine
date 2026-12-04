@@ -138,10 +138,12 @@ function parseTrack(raw: unknown): SpotifyTrackMeta | null {
     return null;
   }
   const imageUrl = pickImageUrl(isObject(raw.album) ? raw.album.images : null);
+  // SyncStore requires a non-empty title; blank Spotify names get a fallback.
+  const title = name.trim().length > 0 ? name : "Untitled track";
   return {
     spotifyTrackId: id,
     uri,
-    title: name,
+    title,
     artists: artistNames,
     durationMs: duration_ms,
     ...(imageUrl ? { imageUrl } : {}),

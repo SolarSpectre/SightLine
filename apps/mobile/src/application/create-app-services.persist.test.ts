@@ -2,11 +2,52 @@ import { describe, expect, it } from "vitest";
 import { StorageSyncStore } from "../adapters";
 import { InMemorySyncStorage } from "../adapters/sync-store/in-memory-sync-storage";
 import { StubSyncTransport } from "../adapters/sync-store/stub-sync-transport";
+import { WebLocalStorageSyncStorage } from "../adapters/sync-store/web-local-storage-sync-storage";
+import { InMemoryTokenStore } from "../adapters/spotify/token-store";
+import { createWebApiSpotifyPort } from "../adapters/spotify/web-api-spotify-port";
 import {
   createAppServices,
   isOnboardingComplete,
   markOnboardingComplete,
+  mergeSongTargets,
+  persistableSongTargets,
 } from "./create-app-services";
+import type { SongTarget } from "../domain";
+
+class MemStorage implements Storage {
+  private readonly map = new Map<string, string>();
+  get length() {
+    return this.map.size;
+  }
+  clear() {
+    this.map.clear();
+  }
+  getItem(key: string) {
+    return this.map.get(key) ?? null;
+  }
+  setItem(key: string, value: string) {
+    this.map.set(key, String(value));
+  }
+  removeItem(key: string) {
+    this.map.delete(key);
+  }
+  key(index: number) {
+    return [...this.map.keys()][index] ?? null;
+  }
+}
+
+function webTab(
+  shared: MemStorage,
+  extra: Parameters<typeof createAppServices>[0] = {},
+) {
+  const syncStore = new StorageSyncStore({
+    storage: new WebLocalStorageSyncStorage({
+      store: shared as unknown as Storage,
+    }),
+    transport: new StubSyncTransport(),
+  });
+  return createAppServices({ today: "2026-12-04", syncStore, ...extra });
+}
 
 describe("createAppServices persistence", () => {
   it("rehydrates learner, motivation, and outbox across a DI restart", async () => {
@@ -122,5 +163,146 @@ describe("createAppServices persistence", () => {
       first.songs.get(songTargetId)?.completionRatio,
     );
     expect(second.songs.get(songTargetId)?.title).toBe(target!.title);
+  });
+
+  it("keeps songs imported in another web tab when an older tab practices", async () => {
+    const shared = new MemStorage();
+    const older = webTab(shared);
+    const newer = webTab(shared);
+
+    await newer.spotify.port.authorize();
+    const liked = await newer.importTargets.browse({ kind: "liked" });
+    newer.importTargets.importPicked(
+      liked,
+      liked.tracks.slice(0, 2).map((t) => t.spotifyTrackId),
+    );
+    const diskBefore = (
+      newer.sync.cacheGet<{ title: string }[]>("songTargets") ?? []
+    ).map((t) => t.title);
+    expect(diskBefore).toHaveLength(2);
+
+    await older.engine.startSession({
+      instrument: "piano",
+      mode: "sight_reading",
+      minutes: 1,
+    });
+    const drill = older.engine.current()!.planned[0]!;
+    await older.engine.submitAttempt({
+      drillId: drill.drillId,
+      result: "hit",
+      raw: { kind: "manual", choice: "hit" },
+    });
+    await older.engine.endSession();
+
+    const diskAfter = (
+      newer.sync.cacheGet<{ title: string }[]>("songTargets") ?? []
+    ).map((t) => t.title);
+    expect(diskAfter).toEqual(diskBefore);
+
+    const reloaded = webTab(shared);
+    expect(reloaded.songs.list().map((t) => t.title)).toEqual(diskBefore);
+  });
+
+  it("imports a blank Spotify name without poisoning practice persistence", async () => {
+    const now = Date.parse("2026-12-04T12:00:00.000Z");
+    const port = createWebApiSpotifyPort({
+      clientId: "cid",
+      redirectUri: "sightline://spotify-auth",
+      tokenStore: new InMemoryTokenStore({
+        accessToken: "a",
+        refreshToken: "r",
+        expiresAtMs: now + 3_600_000,
+      }),
+      authBrowser: {
+        openAuthSession: async () => ({ kind: "cancelled" }),
+      },
+      pkceCrypto: {
+        randomBytes: async (n) => new Uint8Array(n),
+        sha256: async () => new Uint8Array(32),
+      },
+      now: () => now,
+      sleep: async () => {},
+      fetch: async (url) => ({
+        status: 200,
+        headers: { get: () => null },
+        json: async () =>
+          url.includes("/me/tracks")
+            ? {
+                items: [
+                  {
+                    track: {
+                      type: "track",
+                      id: "t1",
+                      uri: "spotify:track:t1",
+                      name: "Clair de Lune",
+                      duration_ms: 300_000,
+                      artists: [{ name: "Debussy" }],
+                    },
+                  },
+                  {
+                    track: {
+                      type: "track",
+                      id: "t2",
+                      uri: "spotify:track:t2",
+                      name: "",
+                      duration_ms: 200_000,
+                      artists: [{ name: "Unknown" }],
+                    },
+                  },
+                ],
+                next: null,
+              }
+            : { id: "me", items: [], next: null },
+      }),
+    });
+
+    const shared = new MemStorage();
+    const svc = webTab(shared, { spotify: { mode: "live", port } });
+    const liked = await svc.importTargets.browse({ kind: "liked" });
+    expect(liked.tracks.map((t) => t.title)).toEqual([
+      "Clair de Lune",
+      "Untitled track",
+    ]);
+
+    expect(() =>
+      svc.importTargets.importPicked(liked, ["t1", "t2"]),
+    ).not.toThrow();
+    expect(svc.songs.list().map((t) => t.title)).toEqual([
+      "Clair de Lune",
+      "Untitled track",
+    ]);
+
+    await svc.engine.startSession({
+      instrument: "piano",
+      mode: "sight_reading",
+      minutes: 1,
+    });
+    const drill = svc.engine.current()!.planned[0]!;
+    await svc.engine.submitAttempt({
+      drillId: drill.drillId,
+      result: "hit",
+      raw: { kind: "manual", choice: "hit" },
+    });
+    await svc.engine.endSession();
+    expect(svc.engine.current()).toBeNull();
+    expect(svc.songs.list()).toHaveLength(2);
+  });
+
+  it("mergeSongTargets keeps disk-only imports when local is empty", () => {
+    const disk: SongTarget[] = [
+      {
+        spotifyTrackId: "a",
+        title: "A",
+        artists: [],
+        durationMs: 1,
+        source: "liked",
+        practiceStatus: "queued",
+        completionRatio: 0,
+      },
+    ];
+    expect(mergeSongTargets(disk, []).map((s) => s.spotifyTrackId)).toEqual([
+      "a",
+    ]);
+    expect(persistableSongTargets([{ ...disk[0]!, title: "" }])).toEqual([]);
   });
 });

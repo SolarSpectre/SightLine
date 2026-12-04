@@ -83,9 +83,15 @@ export function createAppServices(
     if (diskLearner) {
       learner.replaceSnapshot(mergeLearnerSnapshots(diskLearner, learner.get()));
     }
+    // Pull peer-tab imports before write so an older empty tab cannot wipe songs.
+    const diskSongs = sync.cacheGet<SongTarget[]>("songTargets") ?? [];
+    const mergedSongs = persistableSongTargets(
+      mergeSongTargets(diskSongs, songs.list()),
+    );
+    songs.replaceAll(mergedSongs);
     sync.cacheSet("learnerProfile", learner.get());
     sync.cacheSet("motivation", ledger.getState());
-    sync.cacheSet("songTargets", songs.list());
+    sync.cacheSet("songTargets", mergedSongs);
   };
 
   // Force day-roll into memory, then persist so a boot-only read cannot leave
@@ -168,6 +174,43 @@ export function mergeLearnerSnapshots(
     dailyGoalMinutes: local.dailyGoalMinutes,
     estimates: [...bySkill.values()],
   };
+}
+
+/**
+ * Union disk + local song targets by spotifyTrackId.
+ * Local wins on conflict; disk-only imports survive an older empty tab.
+ */
+export function mergeSongTargets(
+  disk: readonly SongTarget[],
+  local: readonly SongTarget[],
+): SongTarget[] {
+  const byId = new Map<string, SongTarget>();
+  for (const song of disk) {
+    byId.set(song.spotifyTrackId, song);
+  }
+  for (const song of local) {
+    byId.set(song.spotifyTrackId, song);
+  }
+  const out: SongTarget[] = [];
+  const seen = new Set<string>();
+  for (const song of [...disk, ...local]) {
+    if (seen.has(song.spotifyTrackId)) {
+      continue;
+    }
+    seen.add(song.spotifyTrackId);
+    out.push(byId.get(song.spotifyTrackId)!);
+  }
+  return out;
+}
+
+/** Drop records that would fail SyncStore's songTargets shape (empty title/id). */
+export function persistableSongTargets(
+  targets: readonly SongTarget[],
+): SongTarget[] {
+  return targets.filter(
+    (song) =>
+      song.spotifyTrackId.trim().length > 0 && song.title.trim().length > 0,
+  );
 }
 
 function preferEstimate(

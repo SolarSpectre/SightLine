@@ -33,11 +33,14 @@ export function createSpotifyAuth(deps: {
   now: () => number;
 }): SpotifyAuth {
   let inFlightRefresh: Promise<string> | null = null;
-  /** Bumped on connect/disconnect so a stale refresh cannot save or clear. */
+  /**
+   * Bumped on connect start, successful connect save, and disconnect.
+   * Every refresh save/clear/gate release checks this generation.
+   */
   let authGeneration = 0;
 
   async function connect(): Promise<void> {
-    // Invalidate any in-flight refresh before exchanging a new code.
+    // Invalidate refreshes that started before consent opens.
     authGeneration += 1;
     const generation = authGeneration;
 
@@ -77,10 +80,15 @@ export function createSpotifyAuth(deps: {
       throw new SpotifyError({ kind: "not_authorized" });
     }
     await deps.tokenStore.save(tokens);
+    // Invalidate refreshes that started during the open consent window
+    // (they share `generation` until this second bump).
+    authGeneration += 1;
   }
 
   async function disconnect(): Promise<void> {
     authGeneration += 1;
+    // Drop the gate so a later connect cannot reuse a stale in-flight promise
+    // via `??=`. The stale refresh's finally only clears if it still owns the slot.
     inFlightRefresh = null;
     await deps.tokenStore.clear();
   }
@@ -103,14 +111,22 @@ export function createSpotifyAuth(deps: {
 
   /** Spotify may rotate the refresh token, so concurrent callers share one refresh. */
   function refresh(): Promise<string> {
-    inFlightRefresh ??= runRefresh().finally(() => {
-      inFlightRefresh = null;
-    });
+    inFlightRefresh ??= beginRefresh();
     return inFlightRefresh;
   }
 
-  async function runRefresh(): Promise<string> {
+  function beginRefresh(): Promise<string> {
     const generation = authGeneration;
+    const promise = runRefresh(generation).finally(() => {
+      // Only the owner of the current gate may release it.
+      if (inFlightRefresh === promise) {
+        inFlightRefresh = null;
+      }
+    });
+    return promise;
+  }
+
+  async function runRefresh(generation: number): Promise<string> {
     const current = await loadOrReject();
     const response = await postToken({
       grant_type: "refresh_token",
@@ -123,24 +139,43 @@ export function createSpotifyAuth(deps: {
         deps.now(),
         current.refreshToken,
       );
-      if (generation !== authGeneration) {
-        throw new SpotifyError({ kind: "not_authorized" });
-      }
-      await deps.tokenStore.save(tokens);
+      await commitRefreshWrite(generation, current, () =>
+        deps.tokenStore.save(tokens),
+      );
       return tokens.accessToken;
     }
     if (response.status >= 500) {
       throw new SpotifyError({ kind: "unavailable" });
     }
     if (isInvalidGrant(await response.json().catch(() => null))) {
-      if (generation !== authGeneration) {
-        // Another connect/disconnect won; do not wipe their tokens.
-        throw new SpotifyError({ kind: "not_authorized" });
-      }
-      await deps.tokenStore.clear();
+      await commitRefreshWrite(generation, current, () =>
+        deps.tokenStore.clear(),
+      );
       throw new SpotifyError({ kind: "not_authorized" });
     }
     throw new SpotifyError({ kind: "auth_failed" });
+  }
+
+  /**
+   * Save or clear only if this refresh still owns the auth generation and the
+   * store still holds the refresh token we started with (Account B safe).
+   */
+  async function commitRefreshWrite(
+    generation: number,
+    startedWith: SpotifyTokens,
+    write: () => Promise<void>,
+  ): Promise<void> {
+    if (generation !== authGeneration) {
+      throw new SpotifyError({ kind: "not_authorized" });
+    }
+    const latest = await deps.tokenStore.load();
+    if (!latest || latest.refreshToken !== startedWith.refreshToken) {
+      throw new SpotifyError({ kind: "not_authorized" });
+    }
+    if (generation !== authGeneration) {
+      throw new SpotifyError({ kind: "not_authorized" });
+    }
+    await write();
   }
 
   async function loadOrReject(): Promise<SpotifyTokens> {
