@@ -1,15 +1,20 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import type { PracticeSession } from "../../domain";
+import type { PracticeSession, SongTarget } from "../../domain";
+import { ProgressBar } from "../components/ProgressBar";
 import { formatPracticeMinutes } from "../session-minutes";
+import { songProgressLabel } from "../songs-display";
 import { colors, space } from "../theme";
 
 type Props = {
   session: PracticeSession;
   minutes: number;
+  /** The linked song as it stands after this session. */
+  song?: SongTarget;
   onDone: () => void;
 };
 
-export function SummaryScreen({ session, minutes, onDone }: Props) {
+export function SummaryScreen({ session, minutes, song, onDone }: Props) {
+  const doneLabel = song ? "Back to songs" : "Back to home";
   const hits = session.attempts.filter((a) => a.result === "hit").length;
   const misses = session.attempts.filter((a) => a.result === "miss").length;
   const partials = session.attempts.filter((a) => a.result === "partial").length;
@@ -30,13 +35,32 @@ export function SummaryScreen({ session, minutes, onDone }: Props) {
         <Stat label="Partial" value={partials} tone={colors.partial} />
       </View>
 
+      {song ? (
+        <View style={styles.song}>
+          <Text style={styles.songTitle} numberOfLines={1}>
+            {song.title}
+          </Text>
+          <ProgressBar ratio={song.completionRatio} />
+          <Text
+            style={[
+              styles.songLabel,
+              song.practiceStatus === "finished" && { color: colors.hit },
+            ]}
+          >
+            {song.practiceStatus === "finished"
+              ? "Song finished!"
+              : songProgressLabel(song)}
+          </Text>
+        </View>
+      ) : null}
+
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Back to home"
+        accessibilityLabel={doneLabel}
         onPress={onDone}
         style={({ pressed }) => [styles.cta, pressed && { opacity: 0.85 }]}
       >
-        <Text style={styles.ctaText}>Back to home</Text>
+        <Text style={styles.ctaText}>{doneLabel}</Text>
       </Pressable>
     </View>
   );
@@ -105,6 +129,24 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontSize: 13,
     marginTop: 4,
+  },
+  song: {
+    backgroundColor: colors.bgElevated,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: space.md,
+    gap: space.sm,
+  },
+  songTitle: {
+    color: colors.text,
+    fontSize: 17,
+    fontWeight: "600",
+  },
+  songLabel: {
+    color: colors.textMuted,
+    fontSize: 14,
+    fontWeight: "600",
   },
   cta: {
     marginTop: space.xl,

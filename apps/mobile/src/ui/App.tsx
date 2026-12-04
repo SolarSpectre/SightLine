@@ -2,16 +2,16 @@ import { useMemo, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import {
-  bootAppServices,
   isOnboardingComplete,
   markOnboardingComplete,
 } from "../application";
-import { openAppSyncStore } from "../application/open-app-sync-store";
+import { createExpoAppServices } from "../application/create-expo-app-services";
 import type { Instrument, PracticeMode, PracticeSession } from "../domain";
 import { initialPhase, type AppPhase } from "./phase";
 import { HomeScreen } from "./screens/HomeScreen";
 import { OnboardingScreen } from "./screens/OnboardingScreen";
 import { PracticeScreen } from "./screens/PracticeScreen";
+import { SongsScreen } from "./screens/SongsScreen";
 import { SummaryScreen } from "./screens/SummaryScreen";
 import { homeSettleDeadline, isHomeSettling } from "./home-settle";
 import { sessionMinutesCredited } from "./session-minutes";
@@ -20,10 +20,7 @@ import { colors } from "./theme";
 const FEEDBACK_MS = 900;
 
 export default function App() {
-  const services = useMemo(
-    () => bootAppServices(openAppSyncStore),
-    [],
-  );
+  const services = useMemo(() => createExpoAppServices(), []);
   const [phase, setPhase] = useState<AppPhase>(() => {
     if (isOnboardingComplete(services.sync)) {
       return {
@@ -56,7 +53,21 @@ export default function App() {
     setBusy(false);
   }
 
-  async function startSession(instrument: Instrument, mode: PracticeMode) {
+  /** Where a finished or abandoned session returns: its song's list, or home. */
+  function afterSessionPhase(
+    instrument: Instrument,
+    session: PracticeSession,
+  ): AppPhase {
+    return session.songTargetId
+      ? { kind: "songs", instrument }
+      : { kind: "home", instrument };
+  }
+
+  async function startSession(
+    instrument: Instrument,
+    mode: PracticeMode,
+    songTargetId?: string,
+  ) {
     if (isHomeSettling(homeSettleUntil.current) || !beginWork()) {
       return;
     }
@@ -64,6 +75,7 @@ export default function App() {
       const session = await services.engine.startSession({
         instrument,
         mode,
+        songTargetId,
         minutes: 3,
       });
       setPhase({ kind: "practice", instrument, session });
@@ -74,7 +86,10 @@ export default function App() {
     }
   }
 
-  async function exitPractice(instrument: Instrument) {
+  async function exitPractice(
+    instrument: Instrument,
+    session: PracticeSession,
+  ) {
     if (!beginWork()) {
       return;
     }
@@ -82,9 +97,9 @@ export default function App() {
       if (services.engine.current()) {
         await services.engine.endSession();
       }
-      setPhase({ kind: "home", instrument });
+      setPhase(afterSessionPhase(instrument, session));
     } catch {
-      setPhase({ kind: "home", instrument });
+      setPhase(afterSessionPhase(instrument, session));
     } finally {
       endWork();
     }
@@ -236,7 +251,23 @@ export default function App() {
           onStartTheory={() => {
             void startSession(phase.instrument, "theory");
           }}
+          onOpenSongs={() =>
+            setPhase({ kind: "songs", instrument: phase.instrument })
+          }
           onSwitchInstrument={() => setPhase({ kind: "onboarding" })}
+        />
+      ) : null}
+
+      {phase.kind === "songs" ? (
+        <SongsScreen
+          services={services}
+          busy={busy}
+          onPractice={(songTargetId) => {
+            void startSession(phase.instrument, "song_linked", songTargetId);
+          }}
+          onBack={() =>
+            setPhase({ kind: "home", instrument: phase.instrument })
+          }
         />
       ) : null}
 
@@ -253,7 +284,7 @@ export default function App() {
             void submitVoice(choice);
           }}
           onExit={() => {
-            void exitPractice(phase.instrument);
+            void exitPractice(phase.instrument, phase.session);
           }}
         />
       ) : null}
@@ -262,14 +293,19 @@ export default function App() {
         <SummaryScreen
           session={phase.session}
           minutes={phase.minutes}
+          song={
+            phase.session.songTargetId
+              ? services.songs.get(phase.session.songTargetId)
+              : undefined
+          }
           onDone={() => {
             homeSettleUntil.current = homeSettleDeadline();
-            setPhase({ kind: "home", instrument: phase.instrument });
+            setPhase(afterSessionPhase(phase.instrument, phase.session));
           }}
         />
       ) : null}
 
-      {busy && phase.kind === "home" ? (
+      {busy && (phase.kind === "home" || phase.kind === "songs") ? (
         <View style={styles.busyOverlay} pointerEvents="none">
           <ActivityIndicator color={colors.accent} />
         </View>

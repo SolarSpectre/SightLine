@@ -8,6 +8,7 @@ import type {
 export type AppPhase =
   | { kind: "onboarding" }
   | { kind: "home"; instrument: Instrument }
+  | { kind: "songs"; instrument: Instrument }
   | {
       kind: "practice";
       instrument: Instrument;

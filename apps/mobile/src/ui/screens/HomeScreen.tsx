@@ -10,6 +10,7 @@ type Props = {
   busy?: boolean;
   onStartSightReading: () => void;
   onStartTheory: () => void;
+  onOpenSongs: () => void;
   onSwitchInstrument: () => void;
 };
 
@@ -20,6 +21,7 @@ export function HomeScreen({
   busy,
   onStartSightReading,
   onStartTheory,
+  onOpenSongs,
   onSwitchInstrument,
 }: Props) {
   const remaining = Math.max(0, daily.goalMinutes - daily.completedMinutes);
@@ -70,6 +72,20 @@ export function HomeScreen({
         ]}
       >
         <Text style={styles.secondaryCtaText}>Practice theory</Text>
+      </Pressable>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Songs"
+        disabled={busy}
+        onPress={onOpenSongs}
+        style={({ pressed }) => [
+          styles.secondaryCta,
+          (pressed || busy) && styles.ctaPressed,
+        ]}
+      >
+        <Text style={styles.secondaryCtaText}>Songs</Text>
+        <Text style={styles.ctaHint}>Finish songs from Spotify</Text>
       </Pressable>
 
       <Pressable
@@ -160,6 +176,11 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: 17,
     fontWeight: "600",
+  },
+  ctaHint: {
+    color: colors.textMuted,
+    fontSize: 13,
+    marginTop: 2,
   },
   link: {
     alignItems: "center",
