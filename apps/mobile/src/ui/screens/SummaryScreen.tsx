@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { PracticeSession } from "../../domain";
+import { formatPracticeMinutes } from "../session-minutes";
 import { colors, space } from "../theme";
 
 type Props = {
@@ -19,7 +20,8 @@ export function SummaryScreen({ session, minutes, onDone }: Props) {
       <Text style={styles.headline}>Session complete</Text>
       <Text style={styles.sub}>
         {session.instrument === "piano" ? "Piano" : "Voice"} ·{" "}
-        {session.attempts.length} attempts · {formatMinutes(minutes)} credited
+        {session.attempts.length} attempts ·{" "}
+        {formatPracticeMinutes(minutes)} credited
       </Text>
 
       <View style={styles.row}>
@@ -38,18 +40,6 @@ export function SummaryScreen({ session, minutes, onDone }: Props) {
       </Pressable>
     </View>
   );
-}
-
-function formatMinutes(minutes: number): string {
-  if (minutes <= 0) {
-    return "0 min";
-  }
-  if (minutes < 1) {
-    const seconds = Math.max(1, Math.round(minutes * 60));
-    return `${seconds}s`;
-  }
-  const rounded = Math.round(minutes * 10) / 10;
-  return `${rounded} min`;
 }
 
 function Stat({
