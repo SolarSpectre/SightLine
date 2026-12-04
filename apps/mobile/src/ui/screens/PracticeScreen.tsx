@@ -9,14 +9,14 @@ import { colors, space } from "../theme";
 type Props = {
   instrument: Instrument;
   session: PracticeSession;
-  feedback?: Attempt["result"];
+  feedback?: { result: Attempt["result"]; drillIndex: number };
   busy?: boolean;
   onPianoSubmit: (pitchesMidi: number[]) => void;
   onVoiceGrade: (choice: "hit" | "miss") => void;
 };
 
-function paletteForDrill(session: PracticeSession): number[] {
-  const drill = session.planned[session.index];
+function paletteForDrill(session: PracticeSession, drillIndex: number): number[] {
+  const drill = session.planned[drillIndex];
   if (!drill) {
     return [60, 62, 64, 65, 67];
   }
@@ -39,9 +39,10 @@ export function PracticeScreen({
   onPianoSubmit,
   onVoiceGrade,
 }: Props) {
-  const drill = session.planned[session.index];
-  const done = !drill;
-  const progress = `${Math.min(session.index + (done ? 0 : 1), session.planned.length)} / ${session.planned.length}`;
+  const displayIndex = feedback?.drillIndex ?? session.index;
+  const drill = session.planned[displayIndex];
+  const progress = `${Math.min(displayIndex + 1, session.planned.length)} / ${session.planned.length}`;
+  const showingFeedback = Boolean(feedback);
 
   return (
     <View style={styles.screen}>
@@ -60,17 +61,17 @@ export function PracticeScreen({
             />
           </View>
 
-          {feedback ? <FeedbackBanner result={feedback} /> : null}
+          {feedback ? <FeedbackBanner result={feedback.result} /> : null}
 
           {instrument === "piano" ? (
             <PianoTapPad
-              palette={paletteForDrill(session)}
-              disabled={busy || Boolean(feedback)}
+              palette={paletteForDrill(session, displayIndex)}
+              disabled={busy || showingFeedback}
               onSubmit={onPianoSubmit}
             />
           ) : (
             <VoiceSelfGrade
-              disabled={busy || Boolean(feedback)}
+              disabled={busy || showingFeedback}
               onGrade={onVoiceGrade}
             />
           )}

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { createAppServices } from "../application";
-import type { Instrument } from "../domain";
+import type { Instrument, PracticeSession } from "../domain";
 import { initialPhase, type AppPhase } from "./phase";
 import { HomeScreen } from "./screens/HomeScreen";
 import { OnboardingScreen } from "./screens/OnboardingScreen";
@@ -10,7 +10,7 @@ import { PracticeScreen } from "./screens/PracticeScreen";
 import { SummaryScreen } from "./screens/SummaryScreen";
 import { colors } from "./theme";
 
-const FEEDBACK_MS = 700;
+const FEEDBACK_MS = 900;
 
 export default function App() {
   const services = useMemo(() => createAppServices(), []);
@@ -34,22 +34,10 @@ export default function App() {
     }
   }
 
-  async function advanceAfterAttempt(
+  async function finishSession(
     instrument: Instrument,
-    sessionAfter: ReturnType<typeof services.engine.current>,
+    _sessionAfter: PracticeSession,
   ) {
-    if (!sessionAfter) {
-      return;
-    }
-    const finished = sessionAfter.index >= sessionAfter.planned.length;
-    if (!finished) {
-      setPhase({
-        kind: "practice",
-        instrument,
-        session: sessionAfter,
-      });
-      return;
-    }
     const minutesBefore = services.ledger.today().completedMinutes;
     const completed = await services.engine.endSession();
     const minutesCredited =
@@ -62,11 +50,28 @@ export default function App() {
     });
   }
 
-  async function submitPiano(pitchesMidi: number[]) {
-    if (phase.kind !== "practice" || busy) {
+  async function afterFeedback(
+    instrument: Instrument,
+    sessionAfter: PracticeSession,
+  ) {
+    const finished = sessionAfter.index >= sessionAfter.planned.length;
+    if (finished) {
+      await finishSession(instrument, sessionAfter);
       return;
     }
-    const drill = phase.session.planned[phase.session.index];
+    setPhase({
+      kind: "practice",
+      instrument,
+      session: sessionAfter,
+    });
+  }
+
+  async function submitPiano(pitchesMidi: number[]) {
+    if (phase.kind !== "practice" || busy || phase.feedback) {
+      return;
+    }
+    const answeredIndex = phase.session.index;
+    const drill = phase.session.planned[answeredIndex];
     if (!drill) {
       return;
     }
@@ -88,20 +93,21 @@ export default function App() {
         kind: "practice",
         instrument: phase.instrument,
         session,
-        feedback: last.result,
+        feedback: { result: last.result, drillIndex: answeredIndex },
       });
       await wait(FEEDBACK_MS);
-      await advanceAfterAttempt(phase.instrument, session);
+      await afterFeedback(phase.instrument, session);
     } finally {
       setBusy(false);
     }
   }
 
   async function submitVoice(choice: "hit" | "miss") {
-    if (phase.kind !== "practice" || busy) {
+    if (phase.kind !== "practice" || busy || phase.feedback) {
       return;
     }
-    const drill = phase.session.planned[phase.session.index];
+    const answeredIndex = phase.session.index;
+    const drill = phase.session.planned[answeredIndex];
     if (!drill) {
       return;
     }
@@ -117,10 +123,10 @@ export default function App() {
         kind: "practice",
         instrument: phase.instrument,
         session,
-        feedback: last.result,
+        feedback: { result: last.result, drillIndex: answeredIndex },
       });
       await wait(FEEDBACK_MS);
-      await advanceAfterAttempt(phase.instrument, session);
+      await afterFeedback(phase.instrument, session);
     } finally {
       setBusy(false);
     }

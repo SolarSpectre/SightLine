@@ -12,7 +12,11 @@ export type AppPhase =
       kind: "practice";
       instrument: Instrument;
       session: PracticeSession;
-      feedback?: Attempt["result"];
+      /**
+       * Result for the drill that was just answered.
+       * `drillIndex` is the answered drill; session.index may already point ahead.
+       */
+      feedback?: { result: Attempt["result"]; drillIndex: number };
     }
   | {
       kind: "summary";
