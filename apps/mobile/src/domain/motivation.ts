@@ -30,12 +30,24 @@ export function songProgressDelta(
   return SONG_PROGRESS_PER_SESSION * (credit / plannedCount);
 }
 
-/** Clamp song completion ratio into [0, 1]. */
+/**
+ * Ratios within this of 1 count as finished. Six sessions of `0.25 * (2/3)`
+ * sum to `0.999…` under IEEE float; without the snap they never finish.
+ */
+export const COMPLETION_EPSILON = 1e-9;
+
+/** Clamp song completion ratio into [0, 1], snapping float residue to exact 1. */
 export function clampRatio(value: number): number {
   if (Number.isNaN(value)) {
     return 0;
   }
-  return Math.min(1, Math.max(0, value));
+  if (value <= 0) {
+    return 0;
+  }
+  if (value >= 1 - COMPLETION_EPSILON) {
+    return 1;
+  }
+  return value;
 }
 
 /**

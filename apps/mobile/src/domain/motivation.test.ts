@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { asSessionId, asISODateTime } from "./ids";
+import { practiceStatusFor } from "./song-target";
 import {
   applyPracticeEvent,
   clampRatio,
@@ -42,6 +43,20 @@ describe("clampRatio", () => {
     expect(clampRatio(0.4)).toBe(0.4);
     expect(clampRatio(1.5)).toBe(1);
     expect(clampRatio(Number.NaN)).toBe(0);
+  });
+
+  it("snaps six two-hit thirds to exact finished instead of 0.999…", () => {
+    let ratio = 0;
+    const delta = songProgressDelta(
+      [{ result: "hit" }, { result: "hit" }],
+      3,
+    );
+    for (let i = 0; i < 6; i += 1) {
+      ratio = clampRatio(ratio + delta);
+    }
+    // Without the epsilon snap this is 0.9999999999999999 and stays active.
+    expect(ratio).toBe(1);
+    expect(practiceStatusFor(ratio)).toBe("finished");
   });
 });
 

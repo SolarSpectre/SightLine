@@ -63,7 +63,8 @@ export function practiceStatusFor(
   if (completionRatio <= 0) {
     return "queued";
   }
-  return completionRatio >= 1 ? "finished" : "active";
+  // Match clampRatio's epsilon so a persisted 0.999… still reads Finished.
+  return completionRatio >= 1 - 1e-9 ? "finished" : "active";
 }
 
 /** Strip progress fields when hydrating from a SyncStore SongTarget[] cache. */

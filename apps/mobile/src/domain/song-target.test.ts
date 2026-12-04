@@ -23,6 +23,7 @@ describe("practiceStatusFor", () => {
     expect(practiceStatusFor(0.01)).toBe("active");
     expect(practiceStatusFor(0.99)).toBe("active");
     expect(practiceStatusFor(1)).toBe("finished");
+    expect(practiceStatusFor(0.9999999999999999)).toBe("finished");
   });
 });
 

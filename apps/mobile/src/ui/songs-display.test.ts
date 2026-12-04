@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { clampRatio } from "../domain/motivation";
+import { practiceStatusFor } from "../domain/song-target";
 import {
   keyTempoLabel,
   songProgressLabel,
@@ -39,8 +41,20 @@ describe("songProgressLabel", () => {
       songProgressLabel({ practiceStatus: "active", completionRatio: 0.001 }),
     ).toBe("1% learned");
     expect(
-      songProgressLabel({ practiceStatus: "active", completionRatio: 0.999 }),
+      songProgressLabel({ practiceStatus: "active", completionRatio: 0.99 }),
     ).toBe("99% learned");
+  });
+
+  it("shows Finished after six two-hit thirds instead of 99% learned", () => {
+    let ratio = 0;
+    const delta = 0.25 * (2 / 3);
+    for (let i = 0; i < 6; i += 1) {
+      ratio = clampRatio(ratio + delta);
+    }
+    const status = practiceStatusFor(ratio);
+    expect(
+      songProgressLabel({ practiceStatus: status, completionRatio: ratio }),
+    ).toBe("Finished");
   });
 });
 
