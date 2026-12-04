@@ -31,7 +31,6 @@ function resolveLocal(
   return found;
 }
 
-/** First import chain from App.tsx to `target` in the Metro bundle for `platforms`. */
 function importChain(
   target: string,
   platforms: string[],
