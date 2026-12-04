@@ -36,7 +36,7 @@ describe("InMemorySongTargetStore", () => {
 
     const expected = {
       ...track("a"),
-      source: { kind: "liked" },
+      source: "liked" as const,
       completionRatio: 0,
       practiceStatus: "queued",
     };
@@ -64,7 +64,8 @@ describe("InMemorySongTargetStore", () => {
     expect(first).toMatchObject({
       spotifyTrackId: "a",
       title: "Renamed",
-      source: { kind: "playlist", playlistId: "p1" },
+      source: "playlist",
+      playlistId: "p1",
     });
   });
 

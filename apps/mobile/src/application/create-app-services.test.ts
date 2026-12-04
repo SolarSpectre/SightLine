@@ -59,4 +59,55 @@ describe("createAppServices", () => {
     expect(engine.current()).toBeNull();
     expect(ledger.today().completedMinutes).toBeCloseTo(1, 5);
   });
+
+  it("defaults to the demo Spotify library and imports picked songs", async () => {
+    const { spotify, importTargets, songs } = createAppServices();
+    expect(spotify.mode).toBe("demo");
+
+    await spotify.port.authorize();
+    const browsed = await importTargets.browse({ kind: "liked" });
+    const picked = browsed.tracks.slice(0, 2).map((t) => t.spotifyTrackId);
+    importTargets.importPicked(browsed, picked);
+
+    expect(songs.list().map((t) => t.spotifyTrackId)).toEqual(picked);
+  });
+
+  it("finishes a song after four all-hit song_linked sessions", async () => {
+    const { spotify, importTargets, songs, engine } = createAppServices({
+      today: "2026-12-04",
+    });
+    await spotify.port.authorize();
+    const browsed = await importTargets.browse({ kind: "liked" });
+    const [target] = importTargets.importPicked(browsed, [
+      browsed.tracks[0]!.spotifyTrackId,
+    ]);
+    const songTargetId = target!.spotifyTrackId;
+
+    async function practiceSong() {
+      await engine.startSession({ instrument: "voice", mode: "song_linked", songTargetId });
+      while (engine.current()!.index < engine.current()!.planned.length) {
+        const cur = engine.current()!;
+        await engine.submitAttempt({
+          drillId: cur.planned[cur.index]!.drillId,
+          result: "hit",
+          raw: { kind: "manual", choice: "hit" },
+        });
+      }
+      await engine.endSession();
+    }
+
+    await practiceSong();
+    expect(songs.get(songTargetId)).toMatchObject({
+      completionRatio: 0.25,
+      practiceStatus: "active",
+    });
+
+    await practiceSong();
+    await practiceSong();
+    await practiceSong();
+    expect(songs.get(songTargetId)).toMatchObject({
+      completionRatio: 1,
+      practiceStatus: "finished",
+    });
+  });
 });

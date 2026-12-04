@@ -1,15 +1,27 @@
 import type {
-  SongSource,
+  SongBrowseSource,
   SongTarget,
   SongTargetRecord,
   SpotifyTrackMeta,
 } from "./types";
 
-/** Copies `artists`, `key`, and `source`, so the record shares no object with the caller. */
+/** Maps a browse source onto the stable SongTarget source fields. */
+export function songTargetSourceFields(source: SongBrowseSource): {
+  source: SongTarget["source"];
+  playlistId?: string;
+} {
+  if (source.kind === "liked") {
+    return { source: "liked" };
+  }
+  return { source: "playlist", playlistId: source.playlistId };
+}
+
+/** Copies nested fields so the record shares no object with the caller. */
 export function toSongTargetRecord(
   meta: SpotifyTrackMeta,
-  source: SongSource,
+  source: SongBrowseSource,
 ): SongTargetRecord {
+  const fields = songTargetSourceFields(source);
   return {
     spotifyTrackId: meta.spotifyTrackId,
     uri: meta.uri,
@@ -19,7 +31,8 @@ export function toSongTargetRecord(
     durationMs: meta.durationMs,
     key: meta.key ? { ...meta.key } : undefined,
     tempoBpm: meta.tempoBpm,
-    source: { ...source },
+    source: fields.source,
+    playlistId: fields.playlistId,
   };
 }
 
@@ -29,7 +42,16 @@ export function toSongTarget(
   completionRatio: number,
 ): SongTarget {
   return {
-    ...toSongTargetRecord(record, record.source),
+    spotifyTrackId: record.spotifyTrackId,
+    uri: record.uri,
+    title: record.title,
+    artists: [...record.artists],
+    imageUrl: record.imageUrl,
+    durationMs: record.durationMs,
+    key: record.key ? { ...record.key } : undefined,
+    tempoBpm: record.tempoBpm,
+    source: record.source,
+    playlistId: record.playlistId,
     practiceStatus: practiceStatusFor(completionRatio),
     completionRatio,
   };
@@ -42,4 +64,20 @@ export function practiceStatusFor(
     return "queued";
   }
   return completionRatio >= 1 ? "finished" : "active";
+}
+
+/** Strip progress fields when hydrating from a SyncStore SongTarget[] cache. */
+export function toRecordFromTarget(target: SongTarget): SongTargetRecord {
+  return {
+    spotifyTrackId: target.spotifyTrackId,
+    uri: target.uri,
+    title: target.title,
+    artists: [...target.artists],
+    imageUrl: target.imageUrl,
+    durationMs: target.durationMs,
+    key: target.key ? { ...target.key } : undefined,
+    tempoBpm: target.tempoBpm,
+    source: target.source,
+    playlistId: target.playlistId,
+  };
 }

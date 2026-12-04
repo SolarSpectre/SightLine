@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { practiceStatusFor, toSongTarget, toSongTargetRecord } from "./song-target";
+import {
+  practiceStatusFor,
+  toSongTarget,
+  toSongTargetRecord,
+} from "./song-target";
 import type { SpotifyTrackMeta } from "./types";
 
 const meta: SpotifyTrackMeta = {
@@ -31,7 +35,8 @@ describe("toSongTarget", () => {
 
     expect(toSongTarget(record, 0.5)).toEqual({
       ...meta,
-      source: { kind: "playlist", playlistId: "37i9dQZF1DX4sWSpwq3LiO" },
+      source: "playlist",
+      playlistId: "37i9dQZF1DX4sWSpwq3LiO",
       practiceStatus: "active",
       completionRatio: 0.5,
     });

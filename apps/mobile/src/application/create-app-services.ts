@@ -2,6 +2,7 @@ import {
   InMemoryContentCatalog,
   InMemoryLearnerProfile,
   InMemoryMotivationLedger,
+  InMemorySongTargetStore,
   StorageSyncStore,
   loadContentPackV1,
   type ContentPack,
@@ -13,9 +14,12 @@ import type {
   MotivationState,
   PracticeEvent,
   SkillEstimate,
+  SongTarget,
 } from "../domain";
-import type { PracticeEngine, SyncStore } from "../ports";
+import type { PracticeEngine, SongTargetStore, SyncStore } from "../ports";
+import { createImportTargets, type ImportTargets } from "./import-targets";
 import { InMemoryPracticeEngine } from "./practice-engine";
+import { demoSpotify, type SpotifySelection } from "./select-spotify-port";
 
 export type AppServices = {
   engine: PracticeEngine;
@@ -23,6 +27,9 @@ export type AppServices = {
   learner: InMemoryLearnerProfile;
   catalog: InMemoryContentCatalog;
   sync: SyncStore;
+  spotify: SpotifySelection;
+  songs: SongTargetStore;
+  importTargets: ImportTargets;
 };
 
 export type CreateAppServicesOptions = {
@@ -31,10 +38,12 @@ export type CreateAppServicesOptions = {
   defaultDrillCount?: number;
   /** Injected SyncStore (tests). When omitted, uses in-memory storage. */
   syncStore?: SyncStore;
+  /** Injected Spotify selection (tests / Expo live). Defaults to demo library. */
+  spotify?: SpotifySelection;
 };
 
 /**
- * DI root: Practice-Core Hub + SyncStore persistence.
+ * DI root: Practice-Core Hub + SyncStore persistence + Spotify song targets.
  * UI imports this (or a test double), never adapters directly beyond here.
  */
 export function createAppServices(
@@ -52,6 +61,7 @@ export function createAppServices(
 
   const cachedLearner = sync.cacheGet<LearnerSnapshot>("learnerProfile");
   const cachedMotivation = sync.cacheGet<MotivationState>("motivation");
+  const cachedSongs = sync.cacheGet<SongTarget[]>("songTargets") ?? [];
 
   const catalog = new InMemoryContentCatalog(pack);
   const learner = new InMemoryLearnerProfile(
@@ -63,6 +73,11 @@ export function createAppServices(
     ...(cachedMotivation ? { initialState: cachedMotivation } : {}),
   });
 
+  const songs = new InMemorySongTargetStore({
+    progressOf: (id) => ledger.songProgress(id),
+    initial: cachedSongs,
+  });
+
   const persist = () => {
     const diskLearner = sync.cacheGet<LearnerSnapshot>("learnerProfile");
     if (diskLearner) {
@@ -70,6 +85,7 @@ export function createAppServices(
     }
     sync.cacheSet("learnerProfile", learner.get());
     sync.cacheSet("motivation", ledger.getState());
+    sync.cacheSet("songTargets", songs.list());
   };
 
   // Force day-roll into memory, then persist so a boot-only read cannot leave
@@ -94,7 +110,23 @@ export function createAppServices(
     },
   });
 
-  return { engine, ledger, learner, catalog, sync };
+  const spotify = options.spotify ?? demoSpotify();
+  const importTargets = createImportTargets({
+    spotify: spotify.port,
+    songs,
+    onSongsChanged: persist,
+  });
+
+  return {
+    engine,
+    ledger,
+    learner,
+    catalog,
+    sync,
+    spotify,
+    songs,
+    importTargets,
+  };
 }
 
 /** Mark onboarding done so restarts can open on Home. */
@@ -138,7 +170,10 @@ export function mergeLearnerSnapshots(
   };
 }
 
-function preferEstimate(candidate: SkillEstimate, prior: SkillEstimate): boolean {
+function preferEstimate(
+  candidate: SkillEstimate,
+  prior: SkillEstimate,
+): boolean {
   if (candidate.updatedAt !== prior.updatedAt) {
     return candidate.updatedAt > prior.updatedAt;
   }

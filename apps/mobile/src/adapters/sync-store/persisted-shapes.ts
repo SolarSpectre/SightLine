@@ -248,6 +248,17 @@ function isMotivationState(raw: unknown): raw is MotivationState {
   );
 }
 
+function isSongKey(raw: unknown): boolean {
+  return (
+    isRecord(raw) &&
+    isFiniteNumber(raw.pitchClass) &&
+    Number.isInteger(raw.pitchClass) &&
+    raw.pitchClass >= 0 &&
+    raw.pitchClass <= 11 &&
+    (raw.mode === "major" || raw.mode === "minor")
+  );
+}
+
 function isSongTarget(raw: unknown): raw is SongTarget {
   return (
     isRecord(raw) &&
@@ -255,6 +266,9 @@ function isSongTarget(raw: unknown): raw is SongTarget {
     isNonEmptyString(raw.title) &&
     isArrayOf(raw.artists, isString) &&
     isOptional(raw.imageUrl, isString) &&
+    isOptional(raw.uri, isString) &&
+    isOptional(raw.key, isSongKey) &&
+    isOptional(raw.tempoBpm, isPositiveNumber) &&
     isNonNegativeNumber(raw.durationMs) &&
     hasOwnKey(SONG_SOURCES, raw.source) &&
     isOptional(raw.playlistId, isNonEmptyString) &&

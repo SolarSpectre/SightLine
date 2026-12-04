@@ -9,6 +9,7 @@ export interface SongTargetStore {
   upsertFromSpotify(
     meta: SpotifyTrackMeta[],
     source: SongTarget["source"],
+    playlistId?: string,
   ): void;
   get(id: string): SongTarget | undefined;
 }

@@ -45,19 +45,47 @@ export type LearnerSnapshot = {
   dailyGoalMinutes: number;
 };
 
-export type SongSource =
+/** Pitch class 0..11 with 0 = C, as Spotify reports keys. */
+export type SongKey = { pitchClass: number; mode: "major" | "minor" };
+
+/**
+ * Browse/import source for Spotify pickers.
+ * Distinct from SongTarget.source (stable string union for SyncStore).
+ */
+export type SongBrowseSource =
   | { kind: "liked" }
   | { kind: "playlist"; playlistId: string };
 
-/** What a SongTargetStore persists. It has no progress field. */
-export type SongTargetRecord = SpotifyTrackMeta & { source: SongSource };
+/** @deprecated alias — prefer SongBrowseSource */
+export type SongSource = SongBrowseSource;
 
-export type SongTarget = SongTargetRecord & {
-  /** Derived from completionRatio by practiceStatusFor. Nothing writes it. */
+/**
+ * Imported song practice target.
+ * Shape kept stable for SyncStore: string source + optional playlistId.
+ * completionRatio is owned by MotivationLedger; store joins it on read.
+ */
+export type SongTarget = {
+  spotifyTrackId: string;
+  /** `spotify:track:<id>` when known. Never an audio URL. */
+  uri?: string;
+  title: string;
+  artists: string[];
+  imageUrl?: string;
+  durationMs: number;
+  key?: SongKey;
+  tempoBpm?: number;
+  source: "liked" | "playlist";
+  playlistId?: string;
   practiceStatus: "queued" | "active" | "finished";
-  /** 0..1; read from MotivationLedger at read time. */
+  /** 0..1; owned by MotivationLedger updates via events. */
   completionRatio: number;
 };
+
+/** Metadata a SongTargetStore holds without progress fields. */
+export type SongTargetRecord = Omit<
+  SongTarget,
+  "practiceStatus" | "completionRatio"
+>;
 
 /** Single note or rest on a staff (pure data; rendering lives in packages/notation). */
 export type NotationEvent = {
@@ -166,9 +194,6 @@ export type MotivationState = {
   /** songTargetId → completion ratio 0..1 */
   songCompletion: Record<string, number>;
 };
-
-/** Pitch class 0..11 with 0 = C, as Spotify reports keys. */
-export type SongKey = { pitchClass: number; mode: "major" | "minor" };
 
 /** Spotify track metadata as seen by ports (adapters map API → this). */
 export type SpotifyTrackMeta = {
